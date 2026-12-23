@@ -1,0 +1,33 @@
+# Analiza tekstu z Colab T4
+
+Wersja eksperymentalna. CLI wykonuje ekstrakcję lokalnie i przesyła tekst analizowanych sekcji do sesji Colab T4. Wynik jest sygnałem do przeglądu, nie dowodem autorstwa.
+
+## Instalacja
+
+Wymagany jest Python 3.11+, uv, Google Colab CLI i dostęp do konta Colab z T4.
+
+```bash
+uv tool install google-colab-cli
+colab usage
+colab sessions
+uv tool install .
+```
+
+Potwierdź, że oba polecenia Colab działają na oczekiwanym koncie. Jeśli CLI żąda kodu, dokończ jego proces OAuth w terminalu. Połączenie GitHuba w GUI Colaba nie loguje Colab CLI.
+
+## Praca
+
+```bash
+jsa check sample/przykladowa_praca.docx --preview
+jsa check sample/przykladowa_praca.docx
+jsa history
+jsa diff IDENTYFIKATOR_1 IDENTYFIKATOR_2
+```
+
+`--preview` nie uruchamia GPU. `--context akapit` analizuje osobno akapity, domyślnie używany jest kontekst sekcji. `--refresh` pomija cache, a `--min-words` zmienia minimalną liczbę słów. Opcjonalny `--threshold 20` dodaje próg PPL do raportu. Dla agenta dodaj `--json`, aby uzyskać JSON na stdout i kod wyjścia 0 lub 1.
+
+Akapity ze zmienionej sekcji są przeliczane ponownie, razem z krótkimi akapitami stanowiącymi kontekst. Cache uwzględnia tekst, kontekst, rewizję modelu i kod obliczeń. Ponowna analiza bez zmian korzysta z lokalnych wyników. Każdy pomiar tworzy osobny zapis w historii. Diff porównuje wyłącznie ocenione akapity i stosuje heurystykę dopasowania, która może się mylić przy dużych zmianach lub zmianie kolejności.
+
+Dane i pełne raporty trafiają domyślnie do `~/.local/share/jsa`. Zmienna `JSA_HOME` pozwala wybrać katalog. Pełny HTML i historia zawierają tekst dokumentu, a cache przechowuje treść w wynikach tokenów. Plik aggregate.json nie zawiera tekstu akapitów. Dla wrażliwych dokumentów upewnij się, że możesz je przetwarzać w Colabie.
+
+CLI tworzy osobną sesję T4 i próbuje ją zamknąć po zakończeniu, błędzie oraz SIGTERM. Nazwa sesji jest widoczna na stderr. Po awarii komputera lub wymuszonym SIGKILL sprawdź `colab sessions` i w razie potrzeby `colab stop -s NAZWA`. Koszty i dostępność GPU zależą od konta. Uruchomienie na prawdziwym Colab T4 wymaga jeszcze weryfikacji.
