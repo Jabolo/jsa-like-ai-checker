@@ -101,7 +101,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .controls select { max-width: 100%; }
   .dna-label { display: block; }
   .dna-label span { display: block; margin-top: 4px; }
-  #dna-bar { min-width: 0; }
+  #dna-bar { min-width: 0; height: 32px; }
+  .dna-cell { min-width: 12px; height: 28px; }
   .content { overflow: visible; padding: 12px; }
   header { gap: 8px; }
   .controls { flex-wrap: wrap; }
