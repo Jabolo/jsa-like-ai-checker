@@ -6,6 +6,7 @@ from math import isfinite
 from uuid import uuid4
 
 from .parser import analyze_paragraph_style, parse_docx_thesis, parse_markdown_thesis
+from .review import with_review
 
 PIPELINE_RELEASE = "2026-12-24-google-headings-v3"
 INPUT_SUFFIXES = {".md", ".markdown", ".docx"}
@@ -95,6 +96,7 @@ def with_style(analysis):
 
 
 def make_export(analysis, mode, threshold, style_enabled=False):
+    analysis = with_review(analysis)
     include_text = mode == "full"
     meta = {
         **analysis["meta"],
@@ -110,7 +112,8 @@ def make_export(analysis, mode, threshold, style_enabled=False):
     for p in analysis["paragraphs"]:
         keys = (
             "id", "section_id", "word_count", "excluded", "exclude_reason",
-            "short_paragraph", "neural", "is_measurement",
+            "short_paragraph", "neural", "is_measurement", "is_caption",
+            "caption_known", "review_series", "review_reason",
         )
         record = {key: p[key] for key in keys}
         if include_text and p["neural"]:

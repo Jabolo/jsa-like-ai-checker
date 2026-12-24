@@ -48,6 +48,8 @@ class Flow(unittest.TestCase):
         run.assert_not_called()
         a = self.invoke('check', SAMPLE)
         self.assertEqual(a['scored_words'],281)
+        self.assertIn('series_count', a)
+        self.assertIn('selected_words', a)
         self.assertIn('<html', Path(a['report']).read_text())
         self.assertNotIn('Celem przykładowego', Path(a['metrics']).read_text())
         b = self.invoke('check', SAMPLE, '--threshold','3')
@@ -68,6 +70,38 @@ class Flow(unittest.TestCase):
         self.assertEqual(len(self.invoke('history')),3)
         self.assertEqual(self.invoke('check',revised,'--context','akapit')['computed_groups'],6)
         self.assertEqual(self.invoke('check',revised,'--refresh')['cached_groups'],0)
+
+    @patch('jsa.remote._run', side_effect=RuntimeError('unexpected inference'))
+    def test_offline_report_and_safe_output(self, run):
+        rows = [dict(id=str(i), section_id='s', word_count=10, excluded=False,
+                     short_paragraph=False, text='Text', neural=dict(ppl=i + 1))
+                for i in range(9)]
+        export = dict(meta=dict(report_mode='full', scored_words=90),
+                      sections=[dict(id='s', level=1, title='Title')], paragraphs=rows)
+        source = self.root / 'full.json'
+        source.write_text(json.dumps(export))
+        destination = self.root / 'new.html'
+        with patch('jsa.cli.report.render_report', return_value=None):
+            self.invoke('report', source, '--output', destination, status=1)
+        self.assertFalse(destination.exists())
+        self.assertEqual(list(self.root.glob('.jsa-report-*')), [])
+        result = self.invoke('report', source, '--output', destination)
+        self.assertEqual(result, dict(series_count=1, selected_words=30,
+                                      scored_words=90, report=str(destination)))
+        self.assertIn('<html', destination.read_text())
+        self.assertEqual(destination.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(json.loads(source.read_text()), export)
+        self.assertFalse((self.root / 'runs').exists())
+        self.invoke('report', source, '--output', destination, status=1)
+        self.assertIn('<html', destination.read_text())
+        link = self.root / 'link.html'
+        link.symlink_to(destination)
+        self.invoke('report', source, '--output', link, status=1)
+        export['meta']['report_mode'] = 'aggregate'
+        source.write_text(json.dumps(export))
+        self.invoke('report', source, '--output', self.root / 'bad.html', status=1)
+        self.assertFalse((self.root / 'bad.html').exists())
+        run.assert_not_called()
 
     @patch('jsa.remote._run', side_effect=simulate)
     def test_short_context(self, run):

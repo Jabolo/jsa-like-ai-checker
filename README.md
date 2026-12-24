@@ -20,11 +20,14 @@ Potwierdź, że oba polecenia Colab działają na oczekiwanym koncie. Jeśli CLI
 ```bash
 jsa check sample/przykladowa_praca.docx --preview
 jsa check sample/przykladowa_praca.docx
+uv run jsa report path/to/full.json --output path/to/new.html --json
 jsa history
 jsa diff IDENTYFIKATOR_1 IDENTYFIKATOR_2
 ```
 
 `--preview` nie uruchamia GPU. `--context akapit` analizuje osobno akapity, domyślnie używany jest kontekst sekcji. `--refresh` pomija cache, a `--min-words` zmienia minimalną liczbę słów. Opcjonalny `--threshold LICZBA` dodaje wybrany przez użytkownika próg przeglądu PPL. Nie jest to skalibrowany próg AI i nie zmienia kolorów rankingu. Dla agenta dodaj `--json`, aby uzyskać JSON na stdout i kod wyjścia 0 lub 1.
+
+`jsa report` tworzy lokalnie nowy raport HTML z istniejącego `full.json`. Nie łączy się z Colabem, nie uruchamia GPU i nie nadpisuje pliku wyjściowego.
 
 Akapity ze zmienionej sekcji są przeliczane ponownie, razem z krótkimi akapitami stanowiącymi kontekst. Cache uwzględnia tekst, kontekst, rewizję modelu i kod obliczeń. Ponowna analiza bez zmian korzysta z lokalnych wyników. Każdy pomiar tworzy osobny zapis w historii. Diff porównuje wyłącznie ocenione akapity i stosuje heurystykę dopasowania, która może się mylić przy dużych zmianach lub zmianie kolejności.
 
@@ -42,7 +45,11 @@ Notebooki w repozytorium i na Google Drive są historyczne: nie pobierają autom
 
 ## Jak korzystać z wyniku
 
-Kolory porównują ocenione akapity całej pracy według wybranej metryki. Przy PPL czerwony oznacza fragmenty bardziej przewidywalne dla modelu; nie oznacza „napisane przez AI”. Jednakowe wartości mają ten sam kolor. Inny dokument, format lub kontekst może zmienić ranking. Zielony nie potwierdza ludzkiego autorstwa.
+Domyślny raport prostego przeglądu wskazuje serie co najmniej trzech kolejnych akapitów z najniższej tercji PPL w dokumencie. Akapity muszą należeć do tej samej sekcji. Akapity bez wyniku i podpisy przerywają serię. Akapity z pomiarami pozostają w raporcie. Procent oznacza udział ocenionych słów objętych zaznaczonymi seriami, a nie prawdopodobieństwo użycia AI.
+
+Czerwony oznacza zaznaczoną serię, żółty — jej kontekst, zielony — fragment oznaczony jako ręcznie sprawdzony; pozostałe fragmenty są neutralne. W trybie eksperckim kolory pokazują dotychczasowe względne tercyle osobno dla każdej metryki. Opcjonalny `--threshold LICZBA` jest niezależnym, ręcznie wybranym progiem PPL; nie zastępuje rankingu kolorów.
+
+PPL opisuje przewidywalność tekstu przez model, nie autorstwo. Wynik może zależeć od dokumentu, formatu i kontekstu. Zielony fragment nie potwierdza ludzkiego autorstwa.
 
 Przeczytaj wybrane fragmenty w kontekście, sprawdź źródła, dane oraz historię zmian, jeśli jest dostępna. Podpisy i tekst z pomiarami bywają schematyczne. Raport może pomijać elementy dokumentu; sprawdź ostrzeżenia i pokrycie. Wynik może pomagać organizować lekturę, ale sam nie uzasadnia zarzutu ani decyzji wobec autora.
 

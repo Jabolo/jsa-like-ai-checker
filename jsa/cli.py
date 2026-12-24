@@ -4,9 +4,37 @@ import contextlib
 import json
 import os
 import sys
+from tempfile import TemporaryDirectory
 from pathlib import Path
 
 from . import cache, engine, history, report
+from .review import with_review
+
+
+def review_summary(export):
+    paragraphs = export["paragraphs"]
+    selected = [p for p in paragraphs if p.get("review_series") is not None]
+    return {"series_count": len({p["review_series"] for p in selected}),
+            "selected_words": sum(p["word_count"] for p in selected),
+            "scored_words": export["meta"]["scored_words"]}
+
+
+def export_report(source, output):
+    with source.open(encoding="utf-8") as file:
+        export = json.load(file)
+    if not isinstance(export, dict) or not isinstance(export.get("meta"), dict) or export["meta"].get("report_mode") != "full":
+        raise ValueError("Wymagany pełny eksport JSON (report_mode: full).")
+    export = with_review(export)
+    summary = review_summary(export)
+    html = report.render_report(export)
+    # Publish only a complete file. Linking refuses existing paths, including symlinks.
+    with TemporaryDirectory(prefix=".jsa-report-", dir=output.parent) as temp:
+        staged = Path(temp) / "report.html"
+        fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as file:
+            file.write(html)
+        os.link(staged, output)
+    return dict(summary, report=str(output))
 
 
 def check(args, root):
@@ -32,10 +60,10 @@ def check(args, root):
     aggregate = engine.make_export(analysis, "aggregate", threshold)
     directory = history.save(root, full, report.render_report(full), aggregate)
     metrics = directory / "aggregate.json"
-    keys = ("run_id", "total_words", "scored_words", "model_revision", "model_ran",
+    keys = ("run_id", "total_words", "model_revision", "model_ran",
             "computed_groups", "cached_groups", "mixed_runtime", "gpu")
     return dict(summary, **{k:full["meta"].get(k) for k in keys},
-                report=str(directory / "report.html"), metrics=str(metrics))
+                **review_summary(full), report=str(directory / "report.html"), metrics=str(metrics))
 
 
 def main(argv=None):
@@ -48,6 +76,9 @@ def main(argv=None):
     c.add_argument("--context", choices=["sekcja","akapit"], default="sekcja")
     c.add_argument("--min-words", type=int, default=45)
     c.add_argument("--threshold", default="", help="własny próg przeglądu PPL; nie oznacza wykrycia AI")
+    r = commands.add_parser("report", help="utwórz raport z lokalnego pełnego eksportu JSON")
+    r.add_argument("file", type=Path)
+    r.add_argument("--output", type=Path, required=True)
     commands.add_parser("history", help="lokalna historia pomiarów")
     d = commands.add_parser("diff", help="porównaj dwa identyfikatory z historii")
     d.add_argument("before")
@@ -63,6 +94,8 @@ def main(argv=None):
                 if not args.preview:
                     root.mkdir(parents=True, exist_ok=True, mode=0o700)
                 result = check(args, root)
+            elif args.command == "report":
+                result = export_report(args.file, args.output)
             elif args.command == "diff":
                 result = history.diff(root, args.before, args.after)
             else:

@@ -3,6 +3,8 @@
 import json
 import math
 
+from .review import with_review
+
 HTML_TEMPLATE = r"""<!DOCTYPE html>
 <html lang="pl">
 <head>
@@ -48,6 +50,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .badge { font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
   .content { flex: 1; overflow-y: auto; padding: 20px 28px; min-width: 0; }
   .content h2 { margin: 0 0 12px; font-size: 25px; }
+  .content.simple { max-width: 850px; width: 100%; margin: 0 auto; }
   #meta-line { overflow-wrap: anywhere; }
   #extraction-warning { padding: 8px 16px; }
   #extraction-warning summary { cursor: pointer; }
@@ -101,8 +104,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .controls select { max-width: 100%; }
   .dna-label { display: block; }
   .dna-label span { display: block; margin-top: 4px; }
-  #dna-bar { min-width: 0; height: 32px; }
-  .dna-cell { min-width: 12px; height: 28px; }
+  #dna-bar { min-width: 0; height: auto; overflow: visible; flex-wrap: wrap; align-items: stretch; }
+  .dna-cell { flex: 0 0 12px; min-width: 12px; height: 18px; }
   .content { overflow: visible; padding: 12px; }
   header { gap: 8px; }
   .controls { flex-wrap: wrap; }
@@ -116,7 +119,9 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div id="meta-line" style="font-size:11px;color:var(--muted);"></div><div id="storage-notice" role="status"></div>
     <details id="config-details" class="note"><summary>Konfiguracja analizy</summary><div id="config-line"></div></details>
   </div>
-  <div class="controls">
+  <button id="btn-expert" aria-pressed="false">Widok ekspercki</button>
+  <button id="btn-export-state">Eksportuj postęp</button>
+  <div class="controls" id="expert-controls" hidden>
     <label>Metryka
       <select id="metric-mode">
         <option value="ppl">PPL</option>
@@ -133,7 +138,6 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <button id="btn-only-first" aria-pressed="false">Pokaż czerwone fragmenty</button>
     <button id="btn-hide-ok">Ukryj przejrzane</button>
     <button id="btn-hide-measurements">Ukryj dane / pomiary</button>
-    <button id="btn-export-state">Eksportuj postęp</button>
   </div>
 </header>
 
@@ -149,12 +153,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <span><i class="swatch high" aria-hidden="true"></i><b id="legend-high">Pierwsza grupa</b></span>
     <span><i class="swatch mid" aria-hidden="true"></i><b id="legend-mid">Środkowa grupa</b></span>
     <span><i class="swatch low" aria-hidden="true"></i><b id="legend-low">Ostatnia grupa</b></span>
-    <span class="legend-note">Przedziały to najmniejsze i największe wyniki w każdej grupie tej pracy (zaokrąglone), a nie stałe progi AI. Kolory nie rozstrzygają autorstwa.</span>
+    <span id="map-note" class="legend-note">Szary: pozostały akapit. Kolory wskazują plan przeglądu, nie autorstwo.</span>
   </div>
 </div>
 
 <div class="main">
-  <aside>
+  <aside id="expert-sidebar" hidden>
     <div class="aside-top">
       <div style="display:flex;gap:6px;">
         <select id="sort-sec" style="flex:1;">
@@ -182,7 +186,7 @@ const allowedStatuses = new Set(["todo", "reviewed"]);
 const statuses = new Map();
 const sectionMap = new Map(DATA.sections.map(s => [s.id, s]));
 const metricNames = {ppl: "PPL", fast_detect_z: "krzywizna surowa", top10_rate: "Top-10"};
-const state = {section: null, metric: "ppl", view: "style", order: "order", search: "", hideReviewed: false, hideMeasurements: false, onlyFirst: false};
+const state = {expert: false, selectedPid: null, section: null, metric: "ppl", view: "style", order: "order", search: "", hideReviewed: false, hideMeasurements: false, onlyFirst: false};
 
 function loadStatuses() {
   if (!full || !storageKey) return;
@@ -309,6 +313,11 @@ function heatmapText(p) {
 }
 
 function jump(sid, pid) {
+  if (!state.expert) {
+    state.selectedPid = pid; render();
+    const cards = [...el("main-content").querySelectorAll("[data-review-pid]")];
+    cards.find(card => card.dataset.reviewPid === pid && !card.closest("details:not([open])"))?.scrollIntoView({block: "center"}); return;
+  }
   state.section = sid;
   if (state.hideReviewed && statuses.get(pid) === "reviewed") {
     state.hideReviewed = false;
@@ -333,6 +342,21 @@ function jump(sid, pid) {
 function renderMap() {
   el("dna-wrap").hidden = !full;
   if (!full) return;
+  if (!state.expert) {
+    const contextIds = new Set();
+    DATA.paragraphs.forEach((p, i) => {
+      if (p.review_series != null) for (const n of [DATA.paragraphs[i - 1], DATA.paragraphs[i + 1]])
+        if (n && n.section_id === p.section_id && n.review_series == null && isScored(n) && typeof n.text === "string") contextIds.add(n.id);
+    });
+    el("legend-high").textContent = "Czerwony: seria do przeczytania";
+    el("legend-mid").textContent = "Żółty: sąsiedni kontekst";
+    el("legend-low").textContent = "Zielony: przejrzano";
+    el("dna-bar").innerHTML = DATA.paragraphs.filter(p => isScored(p) && typeof p.text === "string").map(p => {
+      const level = statuses.get(p.id) === "reviewed" ? "low" : p.review_series != null ? "high" : contextIds.has(p.id) ? "mid" : "unknown";
+      const label = `${p.id} · ${level === "high" ? "seria do przeczytania" : level === "mid" ? "sąsiedni kontekst" : level === "low" ? "przejrzano" : "pozostały akapit"}`;
+      return `<button type="button" class="dna-cell ${level}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" data-pid="${escapeHtml(p.id)}" data-sid="${escapeHtml(p.section_id)}"></button>`;
+    }).join(""); return;
+  }
   const scored = DATA.paragraphs.filter(isScored);
   const ranking = documentRanking();
   const groupCounts = {high: 0, mid: 0, low: 0};
@@ -417,7 +441,7 @@ function summaryCard(label, value) {
   return `<div class="stat-card"><div class="k">${label}</div><div class="v">${value}</div></div>`;
 }
 
-function renderMain() {
+function renderExpertMain() {
   const sec = sectionMap.get(state.section);
   const pars = sec ? DATA.paragraphs.filter(p => p.section_id === sec.id) : DATA.paragraphs;
   const eligible = pars.filter(p => !p.excluded);
@@ -487,16 +511,66 @@ function renderMain() {
   `;
 }
 
+function reviewCard(p) {
+  const status = statuses.get(p.id);
+  return `<article class="p-card ${status === "reviewed" ? "status-ok" : ""}" data-review-pid="${escapeHtml(p.id)}">
+    <div class="card-section">${escapeHtml(sectionMap.get(p.section_id)?.title || "Bez sekcji")} · ${escapeHtml(p.id)}</div>
+    ${p.is_measurement ? '<p class="note">Dane / pomiary: czy liczby i jednostki zgadzają się ze źródłami? Taki fragment może mieć schematyczną formę.</p>' : ""}
+    ${p.is_caption ? '<p class="note">Możliwy podpis ilustracji lub tabeli.</p>' : ""}
+    <div class="p-text">${escapeHtml(p.text ?? "Tekst niedostępny")}</div>
+    <div class="p-actions" data-pid="${escapeHtml(p.id)}">
+      <button data-status="todo" aria-pressed="${status === "todo"}">Do przejrzenia</button>
+      <button data-status="reviewed" aria-pressed="${status === "reviewed"}">Przejrzano</button>
+    </div>
+    <details class="p-details"><summary>Wyniki akapitu</summary><p>PPL ${fmt(p.neural?.ppl)} · Top-10 ${fmt(p.neural?.top10_rate, 1, "%")} · Krzywizna ${fmt(p.neural?.fast_detect_z)}</p></details>
+  </article>`;
+}
+function renderReviewMain() {
+  const groups = new Map();
+  for (const p of DATA.paragraphs) if (Number.isInteger(p.review_series)) {
+    if (!groups.has(p.review_series)) groups.set(p.review_series, []);
+    groups.get(p.review_series).push(p);
+  }
+  const scored = DATA.paragraphs.filter(isScored), series = [...groups.values()];
+  const words = rows => rows.reduce((sum, p) => sum + p.word_count, 0);
+  const number = n => new Intl.NumberFormat("pl-PL").format(n);
+  const seriesWords = words(series.flat()), scoredWords = words(scored);
+  const share = scoredWords ? new Intl.NumberFormat("pl-PL", {minimumFractionDigits: 1, maximumFractionDigits: 1}).format(100 * seriesWords / scoredWords) + "%" : "—";
+  const plural = new Intl.PluralRules("pl-PL");
+  const paragraphWord = n => ({one: "akapit", few: "akapity", many: "akapitów", other: "akapitu"})[plural.select(n)];
+  const count = series.length;
+  const heading = count === 0 ? "Brak fragmentów do przeczytania" : `${number(count)} ${count === 1 ? "fragment" : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? "fragmenty" : "fragmentów"} do przeczytania`;
+  const groupHtml = series.map((run, index) => {
+    const start = DATA.paragraphs.indexOf(run[0]), end = DATA.paragraphs.indexOf(run.at(-1));
+    const neighbors = [DATA.paragraphs[start - 1], DATA.paragraphs[end + 1]].filter(p => p && p.section_id === run[0].section_id && typeof p.text === "string");
+    const open = state.selectedPid ? run.some(p => p.id === state.selectedPid) || neighbors.some(p => p.id === state.selectedPid) : index === 0;
+    return `<details class="explanation" ${open ? "open" : ""}><summary>Seria ${escapeHtml(run[0].review_series)} · ${run.length} ${paragraphWord(run.length)} · ${escapeHtml(sectionMap.get(run[0].section_id)?.title || "Bez sekcji")}</summary>
+      <p class="note">${run.some(p => p.is_measurement) ? "Czy liczby i jednostki zgadzają się z wynikami?" : "Czy twierdzenia zgadzają się ze źródłami?"}</p>
+      ${run.map(reviewCard).join("")}
+      ${neighbors.length ? `<details ${neighbors.some(p => p.id === state.selectedPid) ? "open" : ""}><summary>Sąsiedni kontekst</summary>${neighbors.map(reviewCard).join("")}</details>` : ""}
+    </details>`;
+  }).join("");
+  const selectedOutside = state.selectedPid && !series.some(run => run.some(p => p.id === state.selectedPid) || [DATA.paragraphs[DATA.paragraphs.indexOf(run[0]) - 1], DATA.paragraphs[DATA.paragraphs.indexOf(run.at(-1)) + 1]].some(p => p?.id === state.selectedPid && p.section_id === run[0].section_id));
+  el("main-content").innerHTML = `<h2>${heading}</h2>
+    <p class="lead">Raport pomaga wybrać fragmenty do przeczytania. Nie ustala autorstwa ani nie podaje procentu tekstu AI.</p>
+    <div class="summary-grid">${summaryCard("Akapity w seriach", `${number(series.flat().length)} ze ${number(scored.length)} ocenionych akapitów`)}${summaryCard("Słowa w seriach", `${number(seriesWords)} z ${number(scoredWords)} ocenionych słów (${share})`)}</div>
+    <details class="note"><summary>Jak wybrano fragmenty?</summary><p>Model porównuje ocenione akapity w całej pracy i wybiera grupę najniższej tercji PPL, czyli akapity najbardziej przewidywalne dla modelu; równe wyniki pozostają w tej samej grupie. Seria to co najmniej trzy takie kolejne akapity w tej samej sekcji. Podpisy oraz akapity bez oceny przerywają serię. Udział słów obliczono względem wszystkich słów w ocenionych akapitach. To wskazówka do lektury, nie ocena autorstwa; wyniki zależą od modelu i pracy, a częstość błędów nie jest znana.</p></details>
+    ${series.length ? groupHtml : '<p class="note">Brak dłuższych serii. Możesz przejrzeć pojedyncze akapity poniżej.</p>'}
+    <details ${selectedOutside || !series.length ? "open" : ""}><summary>Wszystkie ocenione akapity</summary>${DATA.paragraphs.filter(p => isScored(p) && typeof p.text === "string").map(reviewCard).join("")}</details>
+    <p class="note">Kontekst obejmuje tylko sąsiednie akapity z tekstem dostępnym w raporcie.</p>`;
+}
+function renderMain() { el("main-content").classList.toggle("simple", !state.expert && full); if (state.expert || !full) renderExpertMain(); else renderReviewMain(); }
 function render() { renderMap(); renderSections(); renderMain(); }
+
 
 loadStatuses();
 el("page-title").textContent = "Przegląd pracy";
 const modelDescription = DATA.meta.cached_groups ? DATA.meta.model_id + " · wyniki z cache: " + DATA.meta.cached_groups : DATA.meta.model_ran === false ? "Przebieg bez modelu" : DATA.meta.model_id;
 const context = {sekcja:"Kontekst sekcji", akapit:"Kontekst akapitu"}[DATA.meta.context_mode];
 const length = DATA.meta.min_words ? `Minimum ${DATA.meta.min_words} słów w akapicie` : null;
-el("meta-line").textContent = [
-  DATA.meta.source_file, modelDescription, DATA.meta.model_revision, context, length, DATA.meta.precision, DATA.meta.analysis_at || DATA.meta.generated_at,
-].filter(Boolean).join(" · ");
+const expertMeta = [DATA.meta.source_file, modelDescription, DATA.meta.model_revision, context, length, DATA.meta.precision, DATA.meta.analysis_at || DATA.meta.generated_at].filter(Boolean).join(" · ");
+el("meta-line").textContent = full ? (DATA.meta.source_file || "") : expertMeta;
+el("config-details").hidden = full;
 const extraction = DATA.meta.extraction;
 if (Array.isArray(extraction?.warnings) && extraction.warnings.length) {
   const warningBox = el("extraction-warning");
@@ -518,7 +592,20 @@ const configuration = [
 ];
 el("config-line").textContent = configuration.filter(([, value]) => value != null)
   .map(([label, value]) => `${label} ${value}`).join(" · ");
-el("config-details").hidden = !el("config-line").textContent;
+el("config-details").hidden = full || !el("config-line").textContent;
+el("btn-expert").hidden = !full;
+if (!full) { state.expert = true; el("expert-controls").hidden = false; el("expert-sidebar").hidden = false; }
+el("btn-expert").onclick = e => {
+  state.expert = !state.expert; state.section = null;
+  e.currentTarget.setAttribute("aria-pressed", String(state.expert));
+  e.currentTarget.textContent = state.expert ? "Widok prosty" : "Widok ekspercki";
+  el("expert-controls").hidden = !state.expert;
+  el("meta-line").textContent = state.expert ? expertMeta : (DATA.meta.source_file || "");
+  el("config-details").hidden = !state.expert || !el("config-line").textContent;
+  el("expert-sidebar").hidden = !state.expert;
+  el("map-note").textContent = state.expert ? "Przedziały to najmniejsze i największe wyniki w każdej grupie tej pracy (zaokrąglone), a nie stałe progi AI. Kolory nie rozstrzygają autorstwa." : "Szary: pozostały akapit. Kolory wskazują plan przeglądu, nie autorstwo.";
+  render();
+};
 el("view-mode").parentElement.hidden = !full;
 el("btn-only-first").hidden = !full;
 el("btn-hide-ok").hidden = !full;
@@ -572,7 +659,16 @@ el("main-content").onclick = e => {
   if (statuses.get(pid) === status) statuses.delete(pid);
   else statuses.set(pid, status);
   saveStatuses();
-  renderMain();
+  if (state.expert) render();
+  else {
+    for (const card of el("main-content").querySelectorAll("[data-review-pid]")) {
+      if (card.dataset.reviewPid !== pid) continue;
+      card.classList.toggle("status-ok", statuses.get(pid) === "reviewed");
+      for (const action of card.querySelectorAll("[data-status]"))
+        action.setAttribute("aria-pressed", String(action.dataset.status === statuses.get(pid)));
+    }
+    renderMap();
+  }
 };
 el("btn-export-state").onclick = () => {
   const blob = new Blob([JSON.stringify(Object.fromEntries(statuses), null, 2)], {type:"application/json"});
@@ -593,6 +689,7 @@ render();
 
 def render_report(audit_data):
     """Render a standalone report and minimize the data embedded in its HTML."""
+    audit_data = with_review(audit_data)
     meta = audit_data["meta"]
     mode = meta.get("report_mode", "aggregate")
     if mode not in {"aggregate", "full"}:
@@ -600,8 +697,13 @@ def render_report(audit_data):
     paragraphs = []
     for p in audit_data["paragraphs"]:
         item = {key: p[key] for key in ("id", "section_id", "word_count", "excluded", "short_paragraph")}
+        item["word_count"] = p["word_count"] if type(p["word_count"]) is int and p["word_count"] >= 0 else 0
         item["exclude_reason"] = p.get("exclude_reason")
         item["is_measurement"] = p.get("is_measurement") is True
+        item["is_caption"] = p.get("is_caption") is True
+        item["caption_known"] = p.get("caption_known") is True
+        item["review_series"] = p.get("review_series")
+        item["review_reason"] = p.get("review_reason")
         neural = p.get("neural")
         ppl = neural.get("ppl") if neural else None
         if not item["excluded"] and not item["short_paragraph"] and isinstance(ppl, (int, float)) and math.isfinite(ppl):
@@ -609,6 +711,8 @@ def render_report(audit_data):
                 "token_count", "nll_sum", "nll_mean", "ppl", "top10_rate",
                 "fast_detect_z", "fast_detect_z100", "nll_smooth_std",
             )}
+            token_count = item["neural"].get("token_count")
+            item["neural"]["token_count"] = token_count if type(token_count) is int and token_count >= 0 else None
             if mode == "full":
                 for key in ("text", "tokens", "style", "source_line"):
                     if key in p:
@@ -624,7 +728,7 @@ def render_report(audit_data):
         "model_ran", "cached_groups", "computed_groups", "context_mode", "min_words", "precision", "generated_at", "tokenizer",
         "tokenizer_revision", "max_tokens", "stride", "runtime", "gpu", "style_model",
         "min_scored_tokens", "schema_version", "calibrated", "scored_words", "analysis_at", "measurement_rule",
-        "analyst_release", "input_format",
+        "analyst_release", "input_format", "review_rule",
     )}
     extraction = meta.get("extraction")
     if isinstance(extraction, dict):

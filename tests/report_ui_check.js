@@ -7,8 +7,8 @@ const script = html.match(/<script>\n([\s\S]*?)<\/script>/)[1];
 const elements = new Map();
 function element(id) {
   if (!elements.has(id)) elements.set(id, {
-    id, innerHTML: '', textContent: '', hidden: false, parentElement: {}, dataset: {},
-    attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
+    id, innerHTML: '', textContent: '', hidden: ['expert-controls', 'expert-sidebar'].includes(id), parentElement: {}, dataset: {},
+    querySelectorAll() { return []; }, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
     classList: { toggle() {}, remove() {} }, scrollIntoView() {},
   });
   return elements.get(id);
@@ -20,6 +20,38 @@ const sandbox = {
 };
 vm.createContext(sandbox);
 vm.runInContext(script, sandbox);
+if (process.argv[3] === 'aggregate') {
+  assert.equal(element('expert-controls').hidden, false);
+  assert.equal(element('expert-sidebar').hidden, false);
+  assert.equal(element('btn-expert').hidden, true);
+  assert(element('main-content').innerHTML.includes('Raport bez tekstu'));
+  console.log('aggregate controls OK');
+  process.exit(0);
+}
+if (process.argv[3] === 'series') {
+  const main = element('main-content').innerHTML;
+  assert(main.includes('1 fragment do przeczytania'));
+  assert(main.includes('33,3%'));
+  assert(main.includes('Seria 1 · 3 akapity'));
+  assert(main.includes('Jak wybrano fragmenty?'));
+  assert(main.includes('Czy liczby i jednostki zgadzają się z wynikami?'));
+  assert(main.includes('<details class="explanation" open>'));
+  assert(main.includes('Tekst 0'));
+  assert(main.includes('Sąsiedni kontekst'));
+  assert(main.includes('Dane / pomiary'));
+  assert.equal((element('dna-bar').innerHTML.match(/dna-cell high/g) || []).length, 3);
+  assert.equal((element('dna-bar').innerHTML.match(/dna-cell mid/g) || []).length, 1);
+  vm.runInContext('statuses.set("p0", "reviewed"); render()', sandbox);
+  assert(element('dna-bar').innerHTML.includes('dna-cell low'));
+  vm.runInContext('jump("s0", "p3")', sandbox);
+  assert(element('main-content').innerHTML.includes('<details open><summary>Sąsiedni kontekst'));
+  console.log('series interactions OK');
+  process.exit(0);
+}
+assert(element('main-content').innerHTML.includes('Brak dłuższych serii'));
+assert(element('main-content').innerHTML.includes('Wszystkie ocenione akapity'));
+assert(element('expert-controls').hidden !== false);
+element('btn-expert').onclick({currentTarget: element('btn-expert')});
 let ranks = vm.runInContext('documentRanking()', sandbox);
 assert.equal(ranks.size, 6);
 assert.equal(ranks.get('p0').level, 'high');
