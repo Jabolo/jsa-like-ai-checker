@@ -149,7 +149,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <span><i class="swatch high" aria-hidden="true"></i><b id="legend-high">Pierwsza grupa</b></span>
     <span><i class="swatch mid" aria-hidden="true"></i><b id="legend-mid">Środkowa grupa</b></span>
     <span><i class="swatch low" aria-hidden="true"></i><b id="legend-low">Ostatnia grupa</b></span>
-    <span class="legend-note">Kolory porównują fragmenty tej pracy. Żaden kolor nie oznacza „napisane przez AI”.</span>
+    <span class="legend-note">Przedziały to najmniejsze i największe wyniki w każdej grupie tej pracy (zaokrąglone), a nie stałe progi AI. Kolory nie rozstrzygają autorstwa.</span>
   </div>
 </div>
 
@@ -338,7 +338,10 @@ function renderMap() {
   const groupCounts = {high: 0, mid: 0, low: 0};
   for (const rank of ranking.values()) groupCounts[rank.level]++;
   for (const level of ["high", "mid", "low"]) {
-    el("legend-" + level).textContent = `${groupLabels()[level]} · ${groupCounts[level]}`;
+    const values = scored.filter(p => ranking.get(p.id)?.level === level).map(p => p.neural[state.metric]);
+    const unit = state.metric === "top10_rate" ? "%" : "";
+    const range = values.length ? `${fmt(Math.min(...values), 3)}–${fmt(Math.max(...values), 3)}${unit}` : "brak wyników";
+    el("legend-" + level).textContent = `${groupLabels()[level]} · ${groupCounts[level]} · ${range}`;
   }
   el("dna-bar").innerHTML = scored.map(p => {
     const priority = ranking.get(p.id);
