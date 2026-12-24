@@ -1,0 +1,40 @@
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert');
+const html = fs.readFileSync(process.argv[2], 'utf8');
+const data = html.match(/<script id="audit-json" type="application\/json">([\s\S]*?)<\/script>/)[1];
+const script = html.match(/<script>\n([\s\S]*?)<\/script>/)[1];
+const elements = new Map();
+function element(id) {
+  if (!elements.has(id)) elements.set(id, {
+    id, innerHTML: '', textContent: '', hidden: false, parentElement: {}, dataset: {},
+    attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
+    classList: { toggle() {}, remove() {} }, scrollIntoView() {},
+  });
+  return elements.get(id);
+}
+element('audit-json').textContent = data;
+const sandbox = {
+  document: { getElementById: element },
+  localStorage: { getItem() { return '{}'; }, setItem() {} },
+};
+vm.createContext(sandbox);
+vm.runInContext(script, sandbox);
+let ranks = vm.runInContext('documentRanking()', sandbox);
+assert.equal(ranks.size, 6);
+assert.equal(ranks.get('p0').level, 'high');
+assert.equal(ranks.get('p5').level, 'low');
+assert.equal((element('dna-bar').innerHTML.match(/dna-cell high/g) || []).length, 2);
+assert.equal((element('dna-bar').innerHTML.match(/dna-cell mid/g) || []).length, 2);
+assert.equal((element('dna-bar').innerHTML.match(/dna-cell low/g) || []).length, 2);
+assert.equal((element('main-content').innerHTML.match(/<article /g) || []).length, 6);
+element('btn-only-first').onclick({currentTarget: element('btn-only-first')});
+assert.equal((element('main-content').innerHTML.match(/<article /g) || []).length, 2);
+element('metric-mode').onchange({target: {value: 'top10_rate'}});
+ranks = vm.runInContext('documentRanking()', sandbox);
+assert.equal(ranks.get('p5').level, 'high');
+assert.equal((element('main-content').innerHTML.match(/<article /g) || []).length, 2);
+vm.runInContext('state.section = "s1"; render()', sandbox);
+assert.equal(vm.runInContext('documentRanking().get("p5").level', sandbox), 'high');
+assert(element('main-content').innerHTML.includes('w całej pracy'));
+console.log('report interactions OK');

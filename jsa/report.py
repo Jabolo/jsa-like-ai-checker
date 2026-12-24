@@ -24,7 +24,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   button:hover { border-color: var(--accent); }
   button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   #dna-wrap { background: var(--panel); border-bottom: 1px solid var(--border); padding: 6px 16px 8px; }
-  .dna-label { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; margin-bottom: 4px; }
+  .dna-label { font-size: 12px; color: var(--text); display: flex; justify-content: space-between; gap: 12px; margin-bottom: 7px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-top: 8px; color: var(--text); font-size: 12px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
+  .swatch.high, .dna-cell.high { background: #e67e73; }
+  .swatch.mid, .dna-cell.mid { background: #e9bd57; }
+  .swatch.low, .dna-cell.low { background: #6ab995; }
+  .dna-cell.unknown { background: #758095; }
+  .dna-cell:focus-visible, button:focus-visible, select:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   #dna-bar { overflow-x: auto; display: flex; height: 22px; width: 100%; gap: 1px; align-items: flex-end; }
   .dna-cell { flex: 1; min-width: 3px; height: 100%; padding: 0; border: 0; cursor: pointer; opacity: 0.85; transition: transform 0.1s; }
   .dna-cell:hover { opacity: 1; transform: scaleY(1.2); }
@@ -38,7 +46,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .sec-item.lvl-2 { padding-left: 18px; }
   .sec-item.lvl-3 { padding-left: 28px; font-size: 11.5px; color: var(--muted); }
   .badge { font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
-  .content { flex: 1; overflow-y: auto; padding: 16px 22px; }
+  .content { flex: 1; overflow-y: auto; padding: 20px 28px; min-width: 0; }
+  .content h2 { margin: 0 0 12px; font-size: 25px; }
+  .lead { font-size: 15px; line-height: 1.5; margin: 0 0 8px; }
+  .explanation strong { color: #fff; }
+  .metric-help { color: var(--muted); margin: 8px 0 0; font-size: 13px; }
+  .card-section { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .pill.priority-label { font-weight: 600; }
   .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-bottom: 14px; }
   .stat-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
   .stat-card .k { font-size: 11px; color: var(--muted); }
@@ -80,7 +94,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <body>
 <header>
   <div>
-    <h1 id="page-title">Przegląd sygnałów modelu językowego</h1>
+    <h1 id="page-title">Przegląd pracy</h1>
     <div id="meta-line" style="font-size:11px;color:var(--muted);"></div><div id="storage-notice" role="status"></div>
     <details id="config-details" class="note"><summary>Konfiguracja analizy</summary><div id="config-line"></div></details>
   </div>
@@ -94,10 +108,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </label>
     <label>Podświetlenie
       <select id="view-mode">
-        <option value="heatmap">Mapa NLL tokenów</option>
-        <option value="style">Tekst akapitu</option>
+        <option value="style">Zwykły tekst</option>
+        <option value="heatmap">Podświetl przewidywalne słowa</option>
       </select>
     </label>
+    <button id="btn-only-first" aria-pressed="false">Pokaż pierwszą grupę</button>
     <button id="btn-hide-ok">Ukryj przejrzane</button>
     <button id="btn-hide-measurements">Ukryj dane / pomiary</button>
     <button id="btn-export-state">Eksportuj postęp</button>
@@ -108,10 +123,16 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
 <div id="dna-wrap">
   <div class="dna-label">
-    <span>Akapity z wynikiem w kolejności dokumentu</span>
-    <span>Intensywność koloru oznacza pozycję w rankingu wybranej metryki</span>
+    <strong>Mapa pracy · każdy prostokąt to jeden oceniony akapit</strong>
+    <span>Kliknij prostokąt, aby przejść do fragmentu</span>
   </div>
-  <div id="dna-bar"></div>
+  <div id="dna-bar" aria-label="Mapa ocenionych akapitów w kolejności pracy"></div>
+  <div class="legend" aria-label="Legenda mapy">
+    <span><i class="swatch high" aria-hidden="true"></i>Pierwsza grupa</span>
+    <span><i class="swatch mid" aria-hidden="true"></i>Środkowa grupa</span>
+    <span><i class="swatch low" aria-hidden="true"></i>Ostatnia grupa</span>
+    <span>Grupy porównują akapity tej pracy, nie wskazują autorstwa.</span>
+  </div>
 </div>
 
 <div class="main">
@@ -143,7 +164,7 @@ const allowedStatuses = new Set(["todo", "reviewed"]);
 const statuses = new Map();
 const sectionMap = new Map(DATA.sections.map(s => [s.id, s]));
 const metricNames = {ppl: "PPL", fast_detect_z: "krzywizna surowa", top10_rate: "Top-10"};
-const state = {section: null, metric: "ppl", view: "heatmap", order: "order", search: "", hideReviewed: false, hideMeasurements: false};
+const state = {section: null, metric: "ppl", view: "style", order: "order", search: "", hideReviewed: false, hideMeasurements: false, onlyFirst: false};
 
 function loadStatuses() {
   if (!full || !storageKey) return;
@@ -219,6 +240,24 @@ function sortedByMetric(paragraphs) {
   return [...paragraphs].sort((a, b) => rankValue(b.neural[state.metric]) - rankValue(a.neural[state.metric]));
 }
 
+function metricExplanation() {
+  return {
+    ppl: "Przy PPL pierwsza grupa zawiera tekst najbardziej przewidywalny dla modelu. Najniższe PPL jest na początku listy.",
+    top10_rate: "Przy Top-10 pierwsza grupa ma najwięcej słów lub fragmentów słów trafiających do pierwszej dziesiątki propozycji modelu.",
+    fast_detect_z: "Przy krzywiźnie pierwsza grupa ma najwyższe wartości tego dodatkowego wskaźnika. Sam wynik nie wskazuje autorstwa."
+  }[state.metric];
+}
+
+function documentRanking() {
+  const rows = sortedByMetric(DATA.paragraphs.filter(p => isScored(p) && Number.isFinite(p.neural[state.metric])));
+  return new Map(rows.map((p, i) => {
+    const part = i / Math.max(1, rows.length);
+    const level = part < 1/3 ? "high" : part < 2/3 ? "mid" : "low";
+    const label = {high: "Pierwsza grupa", mid: "Środkowa grupa", low: "Ostatnia grupa"}[level];
+    return [p.id, {level, label, rank: i + 1, total: rows.length}];
+  }));
+}
+
 function heatmapText(p) {
   if (!p.tokens?.length) return escapeHtml(p.text);
   return p.tokens.map(([text, nll]) => {
@@ -235,6 +274,12 @@ function jump(sid, pid) {
     el("btn-hide-ok").setAttribute("aria-pressed", "false");
     el("btn-hide-ok").classList.remove("active");
   }
+  if (state.onlyFirst && documentRanking().get(pid)?.level !== "high") {
+    state.onlyFirst = false;
+    el("btn-only-first").setAttribute("aria-pressed", "false");
+    el("btn-only-first").classList.remove("active");
+    el("btn-only-first").textContent = "Pokaż pierwszą grupę";
+  }
   if (state.hideMeasurements && DATA.paragraphs.some(p => p.id === pid && p.is_measurement)) {
     state.hideMeasurements = false;
     el("btn-hide-measurements").setAttribute("aria-pressed", "false");
@@ -248,11 +293,11 @@ function renderMap() {
   el("dna-wrap").hidden = !full;
   if (!full) return;
   const scored = DATA.paragraphs.filter(isScored);
-  const order = new Map(sortedByMetric(scored).map((p, index) => [p.id, index]));
+  const ranking = documentRanking();
   el("dna-bar").innerHTML = scored.map(p => {
-    const opacity = 0.22 + 0.68 * (1 - order.get(p.id) / Math.max(1, scored.length - 1));
-    const label = `${p.id} · ${metricNames[state.metric]} ${fmt(p.neural[state.metric])}`;
-    return `<button type="button" class="dna-cell" style="background:rgba(91,140,255,${opacity})"
+    const priority = ranking.get(p.id);
+    const label = `${p.id} · ${priority?.label || "Brak wyniku wybranej metryki"} · ${metricNames[state.metric]} ${fmt(p.neural[state.metric])}`;
+    return `<button type="button" class="dna-cell ${priority?.level || "unknown"}"
       title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"
       data-pid="${escapeHtml(p.id)}" data-sid="${escapeHtml(p.section_id)}"></button>`;
   }).join("");
@@ -289,11 +334,13 @@ function styleDetails(style) {
 
 function scoreCard(p, clustered, belowThreshold, priority) {
   const status = statuses.get(p.id);
+  priority = priority || {level: "unknown", label: "Brak wybranej metryki", rank: "—", total: "—"};
   const text = state.view === "heatmap" ? heatmapText(p) : escapeHtml(p.text);
   return `<article class="p-card priority-${priority.level} ${status === "reviewed" ? "status-ok" : ""}" id="card-${escapeHtml(p.id)}">
+    <div class="card-section">${escapeHtml(sectionMap.get(p.section_id)?.title || "Bez sekcji")}</div>
     <div class="p-head">
       <div class="p-metrics"><strong>${escapeHtml(p.id)}${Number.isInteger(p.source_line) ? ` · wiersz ${p.source_line}` : ""}</strong>
-        <span class="pill">${escapeHtml(priority.label)} · pozycja ${priority.rank}/${priority.total}</span>
+        <span class="pill priority-label">${escapeHtml(priority.label)} · ${priority.rank}/${priority.total} w całej pracy</span>
         <span class="pill">PPL <b>${fmt(p.neural.ppl)}</b></span>
         <span class="pill">Krzywizna surowa <b>${fmt(p.neural.fast_detect_z)}</b></span>
         <span class="pill">Krzywizna przeskalowana do 100 tokenów <b>${fmt(p.neural.fast_detect_z100)}</b></span>
@@ -337,17 +384,12 @@ function renderMain() {
   const clusters = findClusters(pars, threshold);
   const clusterIds = new Set(clusters.flat().map(p => p.id));
   const measurements = scored.filter(p => p.is_measurement).length;
+  const priorities = documentRanking();
   const visible = sortedByMetric(scored).filter(p => typeof p.text === "string" &&
+    !(state.onlyFirst && priorities.get(p.id)?.level !== "high") &&
     !(state.hideMeasurements && p.is_measurement) &&
     !(state.hideReviewed && statuses.get(p.id) === "reviewed"));
-  const cards = sec ? visible : visible.slice(0, 60);
-  const ranked = sortedByMetric(scored);
-  const priorities = new Map(ranked.map((p, i) => {
-    const part = i / Math.max(1, ranked.length);
-    const level = part < 1/3 ? "high" : part < 2/3 ? "mid" : "low";
-    const label = {high: "Początek rankingu", mid: "Środek rankingu", low: "Koniec rankingu"}[level];
-    return [p.id, {level, label, rank: i + 1, total: ranked.length}];
-  }));
+  const cards = visible;
   const clusterLinks = full ? clusters.map(run => `
     <button class="cluster-chip" data-cluster-pid="${escapeHtml(run[0].id)}" data-sid="${escapeHtml(run[0].section_id)}">
       ${escapeHtml(run[0].id)}–${escapeHtml(run.at(-1).id)} · ${run.length} akapitów
@@ -359,30 +401,34 @@ function renderMain() {
     : "Próg PPL nie jest ustawiony; nie istnieje tu zwalidowana granica autorstwa.";
   el("main-content").innerHTML = `
     <h2>${escapeHtml(sec?.title || "Cały dokument")}</h2>
-    <div class="explanation"><strong>Jak czytać ten raport?</strong> Wynik nie rozstrzyga, czy użyto AI.
-      Ranking pomaga wybrać fragmenty do lektury, a nie ocenić autora. Kolory pokazują pozycję w rankingu wybranej metryki w aktualnym zakresie:
-      czerwony — pierwsza trzecia, żółty — środkowa, zielony — ostatnia. Nie są to granice „AI”, „człowiek”, dobre ani złe.
-      Dla PPL niższy wynik jest wyżej; dla Top-10 i krzywizny wyższy jest wyżej. Wybór metryki lub sekcji zmienia ranking.
-      Mapa tokenów pozostaje niebieska: ciemniejszy kolor oznacza większą przewidywalność danego tokenu, a nie autorstwo.
-      <details><summary>Wyjaśnienie liczb i ograniczeń</summary>
-      <p>PPL mierzy przewidywalność tekstu dla tego modelu: niższy oznacza bardziej przewidywalny tekst. Top-10 to odsetek tokenów w pierwszej dziesiątce przewidywań modelu. Krzywizna to dodatkowa miara statystyczna bez skalibrowanego progu autorstwa.
-      Pokrycie liczy wyłącznie słowa niewykluczone przez parser, nie całą zawartość pliku. Krótkie akapity nie mają osobnego wyniku, ale mogą tworzyć kontekst. Tabele i grafiki są pomijane. „Dane / pomiary” to etykieta obecności wartości z jednostkami, nie zarzut.</p></details></div>
-    <div class="summary-grid">
-      ${summaryCard("Pokrycie słów kwalifikujących się", coverage)}
-      ${summaryCard("Słowa z wynikiem / kwalifikujące się", `${words(scored)} / ${eligibleWords}`)}
-      ${summaryCard("Akapity z wynikiem / kwalifikujące się", `${scored.length} / ${eligible.length}`)}
-      ${summaryCard("Dane / pomiary wśród akapitów z wynikiem", measurements)}
-      ${summaryCard("PPL po połączeniu wyników tokenów", fmt(pooledPpl(scored)))}
-      ${summaryCard("Średnia arytmetyczna PPL akapitów", fmt(average(scored.map(p => p.neural.ppl))))}
-      ${summaryCard("Średnia surowa krzywizna", fmt(average(scored.map(p => p.neural.fast_detect_z))))}
-      ${summaryCard("Średni odsetek Top-10 akapitów", fmt(average(scored.map(p => p.neural.top10_rate)), 1, "%"))}
+    <div class="explanation">
+      <p class="lead"><strong>Ten raport pomaga wybrać fragmenty do przeczytania.</strong> Nie potrafi ustalić, czy tekst napisała osoba czy AI.</p>
+      <p class="metric-help">${escapeHtml(metricExplanation())} Kolory dzielą ocenione akapity całej pracy na trzy grupy o podobnej liczebności. Pierwsza grupa powstanie zawsze — także w pracy napisanej samodzielnie. Kliknij prostokąt lub użyj przycisku „Pokaż pierwszą grupę”, aby przeczytać fragmenty.</p>
+      <details><summary>Co oznaczają wyniki?</summary>
+        <p>PPL pokazuje, jak przewidywalny był tekst dla tego modelu. Top-10 to udział fragmentów słów obecnych w dziesięciu najczęstszych propozycjach modelu. Krzywizna to dodatkowy wskaźnik statystyczny. Żaden z nich nie jest procentem użycia AI.</p>
+        <p>Pokrycie dotyczy tylko tekstu uwzględnionego przez parser. Krótkie akapity nie dostają osobnej oceny, ale mogą tworzyć kontekst. Tabele i grafiki nie są oceniane. „Dane / pomiary” oznacza obecność wartości z jednostkami.</p>
+      </details>
     </div>
+    <div class="summary-grid">
+      ${summaryCard("Ocenione akapity", `${scored.length} / ${eligible.length}`)}
+      ${summaryCard("Pokrycie uwzględnionych słów", coverage)}
+      ${summaryCard("Akapity z danymi lub pomiarami", measurements)}
+    </div>
+    <details class="note"><summary>Więcej liczb</summary>
+      <div class="summary-grid">
+        ${summaryCard("Słowa z wynikiem / uwzględnione", `${words(scored)} / ${eligibleWords}`)}
+        ${summaryCard("PPL po połączeniu wyników tokenów", fmt(pooledPpl(scored)))}
+        ${summaryCard("Średnia PPL akapitów", fmt(average(scored.map(p => p.neural.ppl))))}
+        ${summaryCard("Średnia krzywizna", fmt(average(scored.map(p => p.neural.fast_detect_z))))}
+        ${summaryCard("Średni Top-10", fmt(average(scored.map(p => p.neural.top10_rate)), 1, "%"))}
+      </div>
+    </details>
     <p class="note">Pominięte bloki ${pars.length - eligible.length}${exclusions ? ` (${exclusions})` : ""} ·
       Akapity poniżej minimum ${short} · Pozostałe akapity bez wyniku ${missing}</p>
     <p class="note">${thresholdText}</p>
     ${clusterLinks ? `<div class="cluster-list">${clusterLinks}</div>` : ""}
     ${!scored.length ? '<p class="note">W tym zakresie brak akapitów z wynikiem modelu.</p>' : ""}
-    ${full ? `<p class="note">Wyświetlono ${cards.length} z ${scored.length} akapitów z wynikiem w tym zakresie.</p>` +
+    ${full ? `<p class="note">Wyświetlono ${cards.length} z ${scored.length} ocenionych akapitów w tym zakresie. Kolory zawsze odnoszą się do całej pracy.</p>` +
       cards.map(p => scoreCard(p, clusterIds.has(p.id), Number.isFinite(threshold) && p.neural.ppl < threshold, priorities.get(p.id))).join("") : '<p class="note">Raport bez tekstu. Zawiera metryki poszczególnych akapitów.</p>'}
   `;
 }
@@ -390,7 +436,7 @@ function renderMain() {
 function render() { renderMap(); renderSections(); renderMain(); }
 
 loadStatuses();
-el("page-title").textContent = "Przegląd sygnałów modelu językowego";
+el("page-title").textContent = "Przegląd pracy";
 const modelDescription = DATA.meta.cached_groups ? DATA.meta.model_id + " · wyniki z cache: " + DATA.meta.cached_groups : DATA.meta.model_ran === false ? "Przebieg bez modelu" : DATA.meta.model_id;
 const context = {sekcja:"Kontekst sekcji", akapit:"Kontekst akapitu"}[DATA.meta.context_mode];
 const length = DATA.meta.min_words ? `Minimum ${DATA.meta.min_words} słów w akapicie` : null;
@@ -420,6 +466,7 @@ el("config-line").textContent = configuration.filter(([, value]) => value != nul
   .map(([label, value]) => `${label} ${value}`).join(" · ");
 el("config-details").hidden = !el("config-line").textContent;
 el("view-mode").parentElement.hidden = !full;
+el("btn-only-first").hidden = !full;
 el("btn-hide-ok").hidden = !full;
 el("btn-hide-measurements").hidden = !full || !DATA.paragraphs.some(p => isScored(p) && p.is_measurement);
 el("btn-export-state").hidden = !full;
@@ -430,6 +477,13 @@ el("view-mode").onchange = e => { state.view = e.target.value; renderMain(); };
 el("sort-sec").onchange = e => { state.order = e.target.value; renderSections(); };
 el("sec-search").oninput = e => { state.search = e.target.value.toLowerCase(); renderSections(); };
 el("btn-all-sec").onclick = () => { state.section = null; render(); };
+el("btn-only-first").onclick = e => {
+  state.onlyFirst = !state.onlyFirst;
+  e.currentTarget.setAttribute("aria-pressed", String(state.onlyFirst));
+  e.currentTarget.classList.toggle("active", state.onlyFirst);
+  e.currentTarget.textContent = state.onlyFirst ? "Pokaż wszystkie grupy" : "Pokaż pierwszą grupę";
+  renderMain();
+};
 el("btn-hide-ok").onclick = e => {
   state.hideReviewed = !state.hideReviewed;
   e.currentTarget.setAttribute("aria-pressed", String(state.hideReviewed));
