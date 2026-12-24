@@ -48,6 +48,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .cluster-chip:hover { background: rgba(231,76,60,0.26); }
   .p-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; border-left: 4px solid var(--border); }
   .p-card.status-ok { opacity: 0.5; }
+  .priority-high { border-left-color: #e67e73; }
+  .priority-mid { border-left-color: #e9bd57; }
+  .priority-low { border-left-color: #6ab995; }
+  .explanation { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin: 12px 0; line-height: 1.55; }
   .p-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
   .p-metrics { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .pill { background: var(--panel-2); border: 1px solid var(--border); padding: 2px 7px; border-radius: 4px; font-size: 11px; color: var(--text); }
@@ -283,12 +287,13 @@ function styleDetails(style) {
   </details>`;
 }
 
-function scoreCard(p, clustered, belowThreshold) {
+function scoreCard(p, clustered, belowThreshold, priority) {
   const status = statuses.get(p.id);
   const text = state.view === "heatmap" ? heatmapText(p) : escapeHtml(p.text);
-  return `<article class="p-card ${status === "reviewed" ? "status-ok" : ""}" id="card-${escapeHtml(p.id)}">
+  return `<article class="p-card priority-${priority.level} ${status === "reviewed" ? "status-ok" : ""}" id="card-${escapeHtml(p.id)}">
     <div class="p-head">
       <div class="p-metrics"><strong>${escapeHtml(p.id)}${Number.isInteger(p.source_line) ? ` · wiersz ${p.source_line}` : ""}</strong>
+        <span class="pill">${escapeHtml(priority.label)} · pozycja ${priority.rank}/${priority.total}</span>
         <span class="pill">PPL <b>${fmt(p.neural.ppl)}</b></span>
         <span class="pill">Krzywizna surowa <b>${fmt(p.neural.fast_detect_z)}</b></span>
         <span class="pill">Krzywizna przeskalowana do 100 tokenów <b>${fmt(p.neural.fast_detect_z100)}</b></span>
@@ -336,6 +341,13 @@ function renderMain() {
     !(state.hideMeasurements && p.is_measurement) &&
     !(state.hideReviewed && statuses.get(p.id) === "reviewed"));
   const cards = sec ? visible : visible.slice(0, 60);
+  const ranked = sortedByMetric(scored);
+  const priorities = new Map(ranked.map((p, i) => {
+    const part = i / Math.max(1, ranked.length);
+    const level = part < 1/3 ? "high" : part < 2/3 ? "mid" : "low";
+    const label = {high: "Początek rankingu", mid: "Środek rankingu", low: "Koniec rankingu"}[level];
+    return [p.id, {level, label, rank: i + 1, total: ranked.length}];
+  }));
   const clusterLinks = full ? clusters.map(run => `
     <button class="cluster-chip" data-cluster-pid="${escapeHtml(run[0].id)}" data-sid="${escapeHtml(run[0].section_id)}">
       ${escapeHtml(run[0].id)}–${escapeHtml(run.at(-1).id)} · ${run.length} akapitów
@@ -344,10 +356,17 @@ function renderMain() {
   const thresholdText = Number.isFinite(threshold)
     ? `Roboczy próg przeglądu PPL &lt; ${escapeHtml(threshold)} · ${below.length} / ${scored.length} akapitów z wynikiem i ${words(below)} / ${words(scored)} słów z wynikiem poniżej progu.
        Liczba serii co najmniej 3 kolejnych akapitów poniżej progu w obrębie sekcji wynosi ${clusters.length}.`
-    : "Próg przeglądu PPL jest nieustawiony.";
+    : "Próg PPL nie jest ustawiony; nie istnieje tu zwalidowana granica autorstwa.";
   el("main-content").innerHTML = `
     <h2>${escapeHtml(sec?.title || "Cały dokument")}</h2>
-    <p class="note">Wyniki opisują przewidywalność tekstu dla wybranego modelu. Ocena autorstwa pozostaje wstrzymana.</p>
+    <div class="explanation"><strong>Jak czytać ten raport?</strong> Wynik nie rozstrzyga, czy użyto AI.
+      Ranking pomaga wybrać fragmenty do lektury, a nie ocenić autora. Kolory pokazują pozycję w rankingu wybranej metryki w aktualnym zakresie:
+      czerwony — pierwsza trzecia, żółty — środkowa, zielony — ostatnia. Nie są to granice „AI”, „człowiek”, dobre ani złe.
+      Dla PPL niższy wynik jest wyżej; dla Top-10 i krzywizny wyższy jest wyżej. Wybór metryki lub sekcji zmienia ranking.
+      Mapa tokenów pozostaje niebieska: ciemniejszy kolor oznacza większą przewidywalność danego tokenu, a nie autorstwo.
+      <details><summary>Wyjaśnienie liczb i ograniczeń</summary>
+      <p>PPL mierzy przewidywalność tekstu dla tego modelu: niższy oznacza bardziej przewidywalny tekst. Top-10 to odsetek tokenów w pierwszej dziesiątce przewidywań modelu. Krzywizna to dodatkowa miara statystyczna bez skalibrowanego progu autorstwa.
+      Pokrycie liczy wyłącznie słowa niewykluczone przez parser, nie całą zawartość pliku. Krótkie akapity nie mają osobnego wyniku, ale mogą tworzyć kontekst. Tabele i grafiki są pomijane. „Dane / pomiary” to etykieta obecności wartości z jednostkami, nie zarzut.</p></details></div>
     <div class="summary-grid">
       ${summaryCard("Pokrycie słów kwalifikujących się", coverage)}
       ${summaryCard("Słowa z wynikiem / kwalifikujące się", `${words(scored)} / ${eligibleWords}`)}
@@ -364,7 +383,7 @@ function renderMain() {
     ${clusterLinks ? `<div class="cluster-list">${clusterLinks}</div>` : ""}
     ${!scored.length ? '<p class="note">W tym zakresie brak akapitów z wynikiem modelu.</p>' : ""}
     ${full ? `<p class="note">Wyświetlono ${cards.length} z ${scored.length} akapitów z wynikiem w tym zakresie.</p>` +
-      cards.map(p => scoreCard(p, clusterIds.has(p.id), Number.isFinite(threshold) && p.neural.ppl < threshold)).join("") : '<p class="note">Raport bez tekstu. Zawiera metryki poszczególnych akapitów.</p>'}
+      cards.map(p => scoreCard(p, clusterIds.has(p.id), Number.isFinite(threshold) && p.neural.ppl < threshold, priorities.get(p.id))).join("") : '<p class="note">Raport bez tekstu. Zawiera metryki poszczególnych akapitów.</p>'}
   `;
 }
 

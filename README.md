@@ -33,3 +33,11 @@ Treść kodu inline Markdown jest uwzględniana w analizie. Osobne bloki kodu po
 Dane i pełne raporty trafiają domyślnie do `~/.local/share/jsa`. Zmienna `JSA_HOME` pozwala wybrać katalog. Pełny HTML i historia zawierają tekst dokumentu, a cache przechowuje treść w wynikach tokenów. Plik aggregate.json nie zawiera tekstu akapitów. Dla wrażliwych dokumentów upewnij się, że możesz je przetwarzać w Colabie.
 
 CLI tworzy osobną sesję T4 i próbuje ją zamknąć po zakończeniu, błędzie oraz SIGTERM. Nazwa sesji jest widoczna na stderr. Po awarii komputera lub wymuszonym SIGKILL sprawdź `colab sessions` i w razie potrzeby `colab stop -s NAZWA`. Koszty i dostępność GPU zależą od konta. Próbka DOCX została zweryfikowana na Colab T4 z modelem Bielik NF4.
+
+## Źródło, dane i starszy notebook
+
+Jedynym utrzymywanym źródłem CLI jest katalog repozytorium i gałąź `main` synchronizowana z `origin/main`. Zmiany wprowadzaj w `jsa/` i testuj w tym samym repozytorium. Instalacja `uv tool install .` jest osobną kopią narzędzia; po zmianach zainstaluj ją ponownie albo uruchamiaj `uv run jsa ...` z katalogu repozytorium.
+
+Notebooki w repozytorium i na Google Drive są historyczne: nie pobierają automatycznie zmian CLI i nie stanowią równorzędnej, aktualnej wersji. Pliki źródłowe prac mogą leżeć na Google Drive lub lokalnie; CLI odczytuje wskazaną ścieżkę, przesyła wyekstrahowany tekst do tymczasowej sesji Colab, a wyniki, historia i cache zapisuje lokalnie w `JSA_HOME` (domyślnie `~/.local/share/jsa`). Synchronizacja folderu Google Drive nie aktualizuje kodu repozytorium. Nie dodawaj prywatnych dokumentów, raportów ani cache do repozytorium, szczególnie publicznego.
+
+Kolory w raporcie oznaczają trzy części rankingu wybranej metryki w bieżącym zakresie, a nie ocenę autorstwa. PPL i pozostałe metryki nie mają tu zwalidowanych progów dla AI.

@@ -50,6 +50,7 @@ def parse_markdown_thesis(md_text, min_words_for_ppl=45):
     """Zachowaj kolejność akapitów i bloków pominiętych w analizie."""
     parser = MarkdownIt("commonmark").enable(["table", "strikethrough"])
     tokens = parser.parse(md_text)
+    source_lines = md_text.splitlines()
 
     sections = []
     paragraphs = []
@@ -109,14 +110,24 @@ def parse_markdown_thesis(md_text, min_words_for_ppl=45):
             elif not re.fullmatch(r"<!--(?:(?!-->)[\s\S])*-->", content):
                 add_record(token, "", "html")
         elif kind == "heading_open":
-            title = extract_inline_text(tokens[index + 1])
-            if quote_depth or list_depth:
+            title = re.sub(r"\s*\{#[^{}]+\}\s*$", "", extract_inline_text(tokens[index + 1])).strip()
+            if not title:
+                continue  # Empty export anchors do not define a meaningful section.
+            # Google Docs/Pandoc exports numbered outline headings as one-item lists.
+            line = source_lines[token.map[0]] if token.map else ""
+            exported_heading = bool(re.fullmatch(r"\s*\d+[.)]\s+#{1,6}\s+.*\{#[^{}]+\}\s*", line))
+            if quote_depth or (list_depth and not exported_heading):
                 add_record(token, title, "cytat_blokowy" if quote_depth else "lista")
                 continue
             level = int(token.tag[1:])
             if bibliography_level is not None and level <= bibliography_level:
                 bibliography_level = None
-            if BIBLIOGRAPHY_RE.fullmatch(title):
+            # "Odwołania" can mean references or something else: require a
+            # nearby numbered reference list before classifying it.
+            following = source_lines[token.map[1]:token.map[1] + 30] if token.map else []
+            reference_list = (title.casefold() == "odwołania" and
+                sum(bool(re.match(r"^\s*\d+\\?[.)]\s+", line)) for line in following) >= 3)
+            if BIBLIOGRAPHY_RE.fullmatch(title) or reference_list:
                 bibliography_level = level
             section = add_section(
                 title or f"Sekcja {len(sections)}",
