@@ -11,14 +11,15 @@ from .review import with_review
 PIPELINE_RELEASE = "2026-12-24-google-headings-v3"
 INPUT_SUFFIXES = {".md", ".markdown", ".docx"}
 MEASUREMENT_RULE = (
-    "Co najmniej dwa wystąpienia wartości z jednostką lub zapisów wartości p. "
+    "Co najmniej dwie wartości z rozpoznaną jednostką (np. mg/L, °C, %) lub zapisy wartości p. "
     "Etykieta orientacyjna, bez wpływu na ocenę modelu lub klaster."
 )
 NUMBER = r"[+−-]?\d+(?:[.,]\d+)?"
 MEASUREMENT_PATTERNS = (
     re.compile(
         rf"(?<![\w.,])(?P<value>{NUMBER})\s*"
-        r"(?:%|ns|µs|μs|us|ms|min|h|s|k?hz|mbps|gbps|[kmgt]i?b|"
+        r"(?:(?:[µμumnk]?(?-i:g)|[µμumn]?mol)(?:\s*/\s*m?l)?|[µμm]?l|°\s*c|rpm|%|"
+        r"(?-i:[nµμum]?s)|min|h|k?hz|mbps|gbps|[kmgt]i?b|"
         r"op\.?/s|req\.?/s|żąd\.?/s|usd|pln|eur)(?![\w/])",
         re.IGNORECASE,
     ),

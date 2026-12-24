@@ -194,7 +194,7 @@ def render_diff(data):
     labels = {'gained': 'nowo wskazane', 'lost': 'już niewskazane',
               'retained': 'nadal wskazane', 'unselected': 'niewskazane'}
     statuses = {'added': 'tylko w analizie po', 'removed': 'tylko w analizie przed',
-                'changed': 'zmieniony tekst', 'unchanged': 'bez zmian tekstu'}
+                'changed': 'różny odczyt tekstu', 'unchanged': 'bez zmian tekstu'}
     def number(value, suffix=''):
         return '—' if value is None else f'{value:.1f}'.replace('.', ',') + suffix
 
@@ -212,7 +212,7 @@ def render_diff(data):
              dt{color:#c4cbd7}dd{margin:0;font-weight:600;text-align:right}ul{padding-left:1.3rem}
              .counts{display:flex;flex-wrap:wrap;gap:.75rem}.count{background:#1f2430;
              border:1px solid #2a3040;border-radius:8px;padding:.7rem 1rem;flex:1;min-width:9rem}
-             .count strong{display:block;font-size:1.5rem}.notice{border-color:#8d763f}
+             .count strong{display:block;font-size:1.5rem}.notice{margin-top:1rem;border-color:#8d763f}
              summary{cursor:pointer;font-weight:600}.scroll{overflow-x:auto}table{border-collapse:collapse;
              width:100%;margin-top:1rem;font-size:.9rem}td,th{border-bottom:1px solid #2a3040;
              padding:.6rem;text-align:left;vertical-align:top}th{color:#c4cbd7}
@@ -224,7 +224,7 @@ def render_diff(data):
         parts.extend([f'<section class="card"><h3>{label}: {esc(item.get("source_file") or "Nieznany plik")}</h3>',
                       f'<div class="run">Identyfikator analizy: {esc(item.get("run_id") or "—")}</div><dl>',
                       f'<dt>Ocenione akapity</dt><dd>{esc(item["scored_paragraphs"])}</dd>',
-                      f'<dt>Pokrycie tekstu</dt><dd>{esc(number(item["coverage_pct"], "%"))}</dd>',
+                      f'<dt>Pokrycie słów po wykluczeniach</dt><dd>{esc(number(item["coverage_pct"], "%"))}</dd>',
                       f'<dt>Serie</dt><dd>{esc(item["series_count"])}</dd>',
                       f'<dt>Słowa wskazane do przeglądu</dt><dd>{esc(item["selected_words"])}</dd>',
                       f'<dt>Udział w ocenionych słowach</dt><dd>{esc(number(item["selected_share_pct"], "%"))}</dd>',
@@ -241,7 +241,16 @@ def render_diff(data):
         parts.append(f'<section class="card"><h3>{label}</h3><ul>')
         parts.extend(f"<li>Seria {esc(s['id'])}: {esc(s['title'])} (sekcja {esc(s['section_id'])}, akapity: {esc(s['paragraphs'])})</li>" for s in series)
         parts.append('</ul></section>' if series else '<li>Brak serii</li></ul></section>')
-    parts.append('</div><h2>Szczegóły</h2><details><summary>Porównanie akapitów</summary><div class="scroll"><table><thead><tr><th>Akapit przed</th><th>Akapit po</th><th>Status tekstu</th><th>Wskazanie</th><th>Seria przed → po</th></tr></thead><tbody>')
-    for row in data['paragraphs']:
+    counts = data["counts"]
+    parts.append('</div><h2>Zgodność odczytu</h2>')
+    parts.append(f'<p>Identyczny tekst ma {counts["unchanged"]} par akapitów. '
+                 f'W {counts["changed"]} parach tekst różni się po odczycie. '
+                 f'Bez dopasowania w pierwszym pliku pozostało {counts["removed"]} akapitów, '
+                 f'w drugim {counts["added"]}.</p>')
+    parts.append('<p class="muted">Różnica może wynikać z formatowania lub podziału tekstu. '
+                 'Nawet identyczny akapit może mieć inny wynik, jeśli zmienił się kontekst sekcji.</p>')
+    parts.append('<h2>Szczegóły</h2><details><summary>Porównanie akapitów</summary><div class="scroll"><table><thead><tr><th>Akapit przed</th><th>Akapit po</th><th>Status tekstu</th><th>Wskazanie</th><th>Seria przed → po</th></tr></thead><tbody>')
+    # Show review decisions first, preserving document order within each group.
+    for row in sorted(data['paragraphs'], key=lambda r: r['review_change'] == 'unselected'):
         parts.append(f"<tr><td>{esc(row['before_id'] if row['before_id'] is not None else '—')}</td><td>{esc(row['after_id'] if row['after_id'] is not None else '—')}</td><td>{esc(statuses[row['status']])}</td><td>{esc(labels[row['review_change']])}</td><td>{esc(row['before_series'] if row['before_series'] is not None else '—')} → {esc(row['after_series'] if row['after_series'] is not None else '—')}</td></tr>")
     return ''.join(parts) + '</tbody></table></div></details></main></body></html>'

@@ -45,6 +45,10 @@ Notebooki w repozytorium i na Google Drive są historyczne: nie pobierają autom
 
 ## Jak korzystać z wyniku
 
+Obwódka oznacza serię do przeczytania. Dodatkowa lista „Poza seriami” pokazuje pojedyncze akapity z czerwonej grupy wszystkich trzech metryk mapy podstawowej. Pomija podpisy i akapity już wybrane do serii. Miary korzystają z jednego modelu. Lista nie zmienia odsetka słów do przeglądu i nie jest niezależnym potwierdzeniem autorstwa.
+
+Pokrycie liczymy względem słów po wykluczeniach. Udział słów do lektury liczymy względem słów w ocenionych akapitach. Porównanie wersji rozróżnia identyczny odczyt, dopasowanie przybliżone i brak pary. Zmiana eksportu może wpływać na wszystkie trzy liczby.
+
 Domyślny raport prostego przeglądu wskazuje serie co najmniej trzech kolejnych akapitów z najniższej tercji PPL w dokumencie. Akapity muszą należeć do tej samej sekcji. Akapity bez wyniku i podpisy przerywają serię. Akapity z pomiarami pozostają w raporcie. Procent oznacza udział ocenionych słów objętych zaznaczonymi seriami, a nie prawdopodobieństwo użycia AI.
 
 Na mapie prostego widoku pięć kolorów pokazuje względne położenie wyniku w tej pracy: od zielonego dla najmniej przewidywalnych akapitów do czerwonego dla najbardziej przewidywalnych. Równe wyniki mają ten sam kolor. Po wybraniu innej metryki szary oznacza brak jej wyniku. Obwódka wskazuje serię do przeczytania, a ✓ oznacza ręczne przejrzenie; nie zmieniają one koloru. W trybie eksperckim kolory pokazują względne tercyle wybranej metryki. Opcjonalny `--threshold LICZBA` jest niezależnym, ręcznie wybranym progiem PPL; nie zastępuje rankingu kolorów. Podział na kolory i dodatkowe wskazówki nie zmieniają pomiarów modelu ani reguły wyznaczania serii.

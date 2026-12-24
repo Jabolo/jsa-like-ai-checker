@@ -354,6 +354,26 @@ function jump(sid, pid) {
   el("card-" + pid)?.scrollIntoView({block: "center"});
 }
 
+function mapBands(metric) {
+  const rows = DATA.paragraphs.filter(p => isScored(p) && Number.isFinite(p.neural[metric]));
+  const ordered = [...rows].sort((a, b) => metric === "ppl" ? b.neural[metric] - a.neural[metric] : a.neural[metric] - b.neural[metric]);
+  const ranks = new Map();
+  for (let i = 0; i < ordered.length;) {
+    let end = i + 1;
+    while (end < ordered.length && ordered[end].neural[metric] === ordered[i].neural[metric]) end++;
+    const level = Math.min(5, Math.floor(((i + end - 1) / 2) / ordered.length * 5) + 1);
+    for (let j = i; j < end; j++) ranks.set(ordered[j].id, level);
+    i = end;
+  }
+  return ranks;
+}
+
+function extraReadings(scored) {
+  const bands = ["ppl", "top10_rate", "fast_detect_z"].map(mapBands);
+  return scored.filter(p => p.review_series == null && !p.is_caption &&
+    typeof p.text === "string" && bands.every(r => r.get(p.id) === 5));
+}
+
 function renderMap() {
   el("dna-wrap").hidden = !full;
   if (!full) return;
@@ -363,18 +383,9 @@ function renderMap() {
   el("expert-legend").hidden = !state.expert;
   if (!state.expert) {
     const metric = state.mapMetric === "summary" ? "ppl" : state.mapMetric;
-    const rows = DATA.paragraphs.filter(p => isScored(p) && Number.isFinite(p.neural[metric]));
-    const ordered = [...rows].sort((a, b) => metric === "ppl" ? b.neural[metric] - a.neural[metric] : a.neural[metric] - b.neural[metric]);
-    const ranks = new Map();
-    for (let i = 0; i < ordered.length;) {
-      let end = i + 1;
-      while (end < ordered.length && ordered[end].neural[metric] === ordered[i].neural[metric]) end++;
-      const level = Math.min(5, Math.floor(((i + end - 1) / 2) / ordered.length * 5) + 1);
-      for (let j = i; j < end; j++) ranks.set(ordered[j].id, level);
-      i = end;
-    }
+    const ranks = mapBands(metric);
     const explanations = {
-      summary: "Kolory porównują przewidywalność akapitów w tej pracy, a obwódka oznacza serię do przeczytania.",
+      summary: "Kolor pokazuje, jak łatwo model przewidywał tekst na tle reszty tej pracy (PPL).",
       ppl: "Niższe PPL oznacza tekst bardziej przewidywalny dla modelu.",
       top10_rate: "Wyższy Top-10 oznacza więcej fragmentów słów w dziesięciu propozycjach modelu.",
       fast_detect_z: "Krzywizna to dodatkowy wskaźnik statystyczny, który sam nie wskazuje autorstwa."
@@ -385,7 +396,7 @@ function renderMap() {
         ? ["Najniższy Top-10", "Niższy Top-10", "Środkowy Top-10", "Wyższy Top-10", "Najwyższy Top-10"]
         : ["Najniższa krzywizna", "Niższa krzywizna", "Środkowa krzywizna", "Wyższa krzywizna", "Najwyższa krzywizna"];
     el("simple-map-help").textContent = explanations[state.mapMetric];
-    el("simple-legend").innerHTML = labels.map((label, i) => `<span><i class="swatch q${i + 1}" aria-hidden="true"></i>${label}</span>`).join("") + '<span><i class="swatch unknown" aria-hidden="true"></i>Brak wyniku metryki</span><span><i class="map-outline" aria-hidden="true"></i>Seria do przeczytania</span><span>✓ Przejrzano</span><span class="legend-note">Kolory porównują wyniki w tej pracy; równe wartości mają ten sam kolor i żaden kolor nie ustala autorstwa.</span>';
+    el("simple-legend").innerHTML = labels.map((label, i) => `<span><i class="swatch q${i + 1}" aria-hidden="true"></i>${label}</span>`).join("") + '<span><i class="swatch unknown" aria-hidden="true"></i>Brak wyniku metryki</span><span><i class="map-outline" aria-hidden="true"></i>Seria do przeczytania</span><span>✓ Przejrzano</span><span class="legend-note">Czerwień obejmuje około 20% akapitów nawet w pracy napisanej samodzielnie. Obwódka zawsze wynika z PPL.</span>';
     el("dna-bar").innerHTML = DATA.paragraphs.filter(isScored).map(p => {
       const level = ranks.get(p.id), reviewed = statuses.get(p.id) === "reviewed", series = p.review_series != null;
       const label = `${p.id} · ${state.mapMetric === "summary" ? "" : `${metricNames[metric]} ${fmt(p.neural[metric])} · `}${level ? labels[level - 1] : "brak wyniku metryki"}${series ? " · seria do przeczytania" : ""}${reviewed ? " · przejrzano" : ""}`;
@@ -413,8 +424,11 @@ function renderMap() {
 
 function renderSections() {
   let sections = DATA.sections.filter(s => s.title.toLowerCase().includes(state.search));
-  const means = new Map(sections.map(s => [s.id, average(DATA.paragraphs
-    .filter(p => p.section_id === s.id && isScored(p)).map(p => p.neural[state.metric]))]));
+  const values = new Map(sections.map(s => [s.id, []]));
+  for (const p of DATA.paragraphs) {
+    if (isScored(p)) values.get(p.section_id)?.push(p.neural[state.metric]);
+  }
+  const means = new Map(sections.map(s => [s.id, average(values.get(s.id))]));
   if (state.order === "risk") {
     sections = [...sections].sort((a, b) => rankValue(means.get(b.id)) - rankValue(means.get(a.id)));
   }
@@ -575,12 +589,15 @@ function renderReviewMain() {
   const scored = DATA.paragraphs.filter(isScored), series = [...groups.values()];
   const words = rows => rows.reduce((sum, p) => sum + p.word_count, 0);
   const number = n => new Intl.NumberFormat("pl-PL").format(n);
+  const extras = extraReadings(scored);
   const seriesWords = words(series.flat()), scoredWords = words(scored);
+  const eligibleWords = words(DATA.paragraphs.filter(p => !p.excluded));
+  const coverage = eligibleWords ? number(Math.round(1000 * scoredWords / eligibleWords) / 10) + "%" : "—";
   const share = scoredWords ? new Intl.NumberFormat("pl-PL", {minimumFractionDigits: 1, maximumFractionDigits: 1}).format(100 * seriesWords / scoredWords) + "%" : "—";
   const plural = new Intl.PluralRules("pl-PL");
   const paragraphWord = n => ({one: "akapit", few: "akapity", many: "akapitów", other: "akapitu"})[plural.select(n)];
   const count = series.length;
-  const heading = count === 0 ? "Brak fragmentów do przeczytania" : `${number(count)} ${count === 1 ? "fragment" : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? "fragmenty" : "fragmentów"} do przeczytania`;
+  const heading = count === 0 ? "Brak dłuższych serii" : `${number(count)} ${count === 1 ? "fragment" : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 12 || count % 100 > 14) ? "fragmenty" : "fragmentów"} do przeczytania`;
   const groupHtml = series.map((run, index) => {
     const start = DATA.paragraphs.indexOf(run[0]), end = DATA.paragraphs.indexOf(run.at(-1));
     const neighbors = [DATA.paragraphs[start - 1], DATA.paragraphs[end + 1]].filter(p => p && p.section_id === run[0].section_id && typeof p.text === "string");
@@ -593,16 +610,27 @@ function renderReviewMain() {
   }).join("");
   const selectedOutside = state.selectedPid && !series.some(run => run.some(p => p.id === state.selectedPid) || [DATA.paragraphs[DATA.paragraphs.indexOf(run[0]) - 1], DATA.paragraphs[DATA.paragraphs.indexOf(run.at(-1)) + 1]].some(p => p?.id === state.selectedPid && p.section_id === run[0].section_id));
   el("main-content").innerHTML = `<h2>${heading}</h2>
-    <p class="lead">Raport pomaga wybrać fragmenty do przeczytania. Nie ustala autorstwa ani nie podaje procentu tekstu AI.</p>
-    <p class="lead"><span class="share-highlight">${share}</span> ocenionych słów znajduje się w seriach do przeczytania (${number(seriesWords)} z ${number(scoredWords)} słów).</p>
-    <div class="summary-grid">${summaryCard("Akapity w seriach", `${number(series.flat().length)} ze ${number(scored.length)} ocenionych akapitów`)}</div>
-    <details class="note"><summary>Jak wybrano fragmenty?</summary><p>Model porównuje ocenione akapity w całej pracy i wybiera grupę najniższej tercji PPL, czyli akapity najbardziej przewidywalne dla modelu; równe wyniki pozostają w tej samej grupie. Seria to co najmniej trzy takie kolejne akapity w tej samej sekcji. Podpisy oraz akapity bez oceny przerywają serię. Udział słów obliczono względem wszystkich słów w ocenionych akapitach. To wskazówka do lektury, nie ocena autorstwa; wyniki zależą od modelu i pracy, a częstość błędów nie jest znana.</p></details>
+    <p class="lead">Wynik pomaga zaplanować lekturę. Nie rozstrzyga, czy użyto AI.</p>
+    <div class="summary-grid">
+      ${summaryCard("Do lektury · udział ocenionych słów", share)}
+      ${summaryCard("Akapity w seriach / ocenione", number(series.flat().length) + " / " + number(scored.length))}
+      ${summaryCard("Pokrycie słów po wykluczeniach", coverage)}
+    </div>
+    <p class="note">Wybrano ${number(seriesWords)} z ${number(scoredWords)} ocenionych słów. Po wykluczeniach pozostało ${number(eligibleWords)} słów, w tym również krótkie akapity bez oceny.</p>
+    <details class="note"><summary>Jak wybrano fragmenty?</summary>
+      <p>Model porównuje akapity w obrębie pracy. Obwódka łączy co najmniej trzy kolejne akapity z najbardziej przewidywalnej jednej trzeciej według PPL. Dlatego w serii mogą znaleźć się też pomarańczowe pola. Podpis, brak oceny lub zmiana sekcji przerywają serię.</p>
+      <p>Pojedynczy akapit może pozostać poza seriami. Zmiana koloru mapy nie zmienia listy do lektury.</p>
+    </details>
+    <details class="note" id="extra-readings"><summary>Poza seriami · czerwone we wszystkich trzech metrykach (${extras.length})</summary>
+      <p>Te akapity są w czerwonej grupie PPL, Top-10 i krzywizny na mapie podstawowej. Pomijamy podpisy. Wszystkie miary pochodzą z jednego modelu. Ta dodatkowa lista nie wpływa na procent do lektury.</p>
+      ${extras.map(reviewCard).join("")}
+    </details>
     ${series.length ? groupHtml : '<p class="note">Brak dłuższych serii. Możesz przejrzeć pojedyncze akapity poniżej.</p>'}
     <details ${selectedOutside || !series.length ? "open" : ""}><summary>Wszystkie ocenione akapity</summary>${DATA.paragraphs.filter(p => isScored(p) && typeof p.text === "string").map(reviewCard).join("")}</details>
     <p class="note">Kontekst obejmuje tylko sąsiednie akapity z tekstem dostępnym w raporcie.</p>`;
 }
 function renderMain() { el("main-content").classList.toggle("simple", !state.expert && full); if (state.expert || !full) renderExpertMain(); else renderReviewMain(); }
-function render() { renderMap(); renderSections(); renderMain(); }
+function render() { renderMap(); if (state.expert) renderSections(); renderMain(); }
 
 
 loadStatuses();
@@ -645,7 +673,7 @@ el("btn-expert").onclick = e => {
   el("meta-line").textContent = state.expert ? expertMeta : (DATA.meta.source_file || "");
   el("config-details").hidden = !state.expert || !el("config-line").textContent;
   el("expert-sidebar").hidden = !state.expert;
-  el("map-note").textContent = state.expert ? "Przedziały to najmniejsze i największe wyniki w każdej grupie tej pracy (zaokrąglone), a nie stałe progi AI. Kolory nie rozstrzygają autorstwa." : "Szary: pozostały akapit. Kolory wskazują plan przeglądu, nie autorstwo.";
+  el("map-note").textContent = state.expert ? "Widok ekspercki dzieli akapity na trzy grupy, a podstawowy na pięć. Liczby pokazują zakresy w tej pracy. To nie są progi AI." : "Szary: pozostały akapit. Kolory wskazują plan przeglądu, nie autorstwo.";
   render();
 };
 el("view-mode").parentElement.hidden = !full;

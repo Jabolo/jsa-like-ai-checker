@@ -18,6 +18,15 @@ def document(rows):
 
 
 class ReviewTests(unittest.TestCase):
+    def test_measurement_units(self):
+        from jsa.engine import is_measurement_paragraph
+        self.assertTrue(is_measurement_paragraph("20 °C, 4,25 mg/L"))
+        self.assertTrue(is_measurement_paragraph("8 mL, 15 mmol/l"))
+        self.assertFalse(is_measurement_paragraph("20 lat, 2 grupy"))
+        self.assertFalse(is_measurement_paragraph("5 mg/L"))
+        self.assertFalse(is_measurement_paragraph("18S 28S 7220G"))
+        self.assertTrue(is_measurement_paragraph("18 s 25 g"))
+
     def test_midpoint_ties_and_caption_participates_in_ranking(self):
         data = document([row(i, x, text="Rys. 1 caption" if i == 3 else "Text")
                          for i, x in enumerate([1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9])])

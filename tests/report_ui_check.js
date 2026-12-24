@@ -109,4 +109,10 @@ assert.equal(ranks.get('p0').rank, ranks.get('p1').rank);
 vm.runInContext('DATA.paragraphs[0].neural.ppl = 3; DATA.paragraphs[1].neural.ppl = 3; DATA.paragraphs[2].neural.ppl = 3; DATA.paragraphs[3].neural.ppl = 3; DATA.paragraphs[4].neural.ppl = 3; DATA.paragraphs[5].neural.ppl = 3', sandbox);
 ranks = vm.runInContext('documentRanking()', sandbox);
 assert.equal(new Set([...ranks.values()].map(x => x.level)).size, 1);
+assert.deepEqual(Array.from(vm.runInContext(`
+  DATA.paragraphs.forEach((p,i) => { p.neural.ppl = i+1; p.neural.top10_rate = 99-i; p.neural.fast_detect_z = 8-i; });
+  extraReadings(DATA.paragraphs).map(p=>p.id)`, sandbox)), ['p0']);
+assert.equal(vm.runInContext('DATA.paragraphs[0].is_caption=true; extraReadings(DATA.paragraphs).length',sandbox),0);
+assert.equal(vm.runInContext('DATA.paragraphs[0].is_caption=false; DATA.paragraphs[0].review_series=1; extraReadings(DATA.paragraphs).length',sandbox),0);
+assert.equal(vm.runInContext('DATA.paragraphs[0].review_series=null; DATA.paragraphs[0].neural.fast_detect_z=null; extraReadings(DATA.paragraphs).length',sandbox),0);
 console.log('report interactions OK');
