@@ -25,6 +25,8 @@ assert.equal(ranks.size, 6);
 assert.equal(ranks.get('p0').level, 'high');
 assert.equal(ranks.get('p5').level, 'low');
 assert.equal((element('dna-bar').innerHTML.match(/dna-cell high/g) || []).length, 2);
+assert(element('legend-high').textContent.includes('bardziej przewidywalne · 2'));
+assert(element('main-content').innerHTML.includes('z najniższym PPL'));
 assert.equal((element('dna-bar').innerHTML.match(/dna-cell mid/g) || []).length, 2);
 assert.equal((element('dna-bar').innerHTML.match(/dna-cell low/g) || []).length, 2);
 assert.equal((element('main-content').innerHTML.match(/<article /g) || []).length, 6);
@@ -33,6 +35,8 @@ assert.equal((element('main-content').innerHTML.match(/<article /g) || []).lengt
 element('metric-mode').onchange({target: {value: 'top10_rate'}});
 ranks = vm.runInContext('documentRanking()', sandbox);
 assert.equal(ranks.get('p5').level, 'high');
+assert(element('legend-high').textContent.includes('wyższy Top-10 · 2'));
+assert(element('main-content').innerHTML.includes('z najwyższym wynikiem Top-10'));
 assert.equal((element('main-content').innerHTML.match(/<article /g) || []).length, 2);
 vm.runInContext('state.section = "s1"; render()', sandbox);
 assert.equal(vm.runInContext('documentRanking().get("p5").level', sandbox), 'high');

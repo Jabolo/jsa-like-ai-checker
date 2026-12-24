@@ -24,10 +24,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   button:hover { border-color: var(--accent); }
   button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
   #dna-wrap { background: var(--panel); border-bottom: 1px solid var(--border); padding: 6px 16px 8px; }
-  .dna-label { font-size: 12px; color: var(--text); display: flex; justify-content: space-between; gap: 12px; margin-bottom: 7px; }
-  .legend { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-top: 8px; color: var(--text); font-size: 12px; }
+  .dna-label { font-size: 14px; color: var(--text); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; padding-top: 11px; color: var(--text); font-size: 13px; line-height: 1.45; }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
-  .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
+  .swatch { display: inline-block; width: 13px; height: 13px; flex: none; border-radius: 3px; }
   .swatch.high, .dna-cell.high { background: #e67e73; }
   .swatch.mid, .dna-cell.mid { background: #e9bd57; }
   .swatch.low, .dna-cell.low { background: #6ab995; }
@@ -48,11 +48,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .badge { font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
   .content { flex: 1; overflow-y: auto; padding: 20px 28px; min-width: 0; }
   .content h2 { margin: 0 0 12px; font-size: 25px; }
+  #meta-line { overflow-wrap: anywhere; }
+  #extraction-warning { padding: 8px 16px; }
+  #extraction-warning summary { cursor: pointer; }
+  .card-insight { margin: 0 0 12px; color: #d3dae7; font-size: 13px; line-height: 1.5; }
+  .card-insight strong { color: #fff; }
+  .p-details { margin: 10px 0; color: var(--muted); font-size: 12px; }
+  .p-details summary { cursor: pointer; }
+  .legend-note { width: 100%; color: #c9d1e0; }
   .lead { font-size: 15px; line-height: 1.5; margin: 0 0 8px; }
   .explanation strong { color: #fff; }
   .metric-help { color: var(--muted); margin: 8px 0 0; font-size: 13px; }
   .card-section { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
-  .pill.priority-label { font-weight: 600; }
+  .pill.priority-label { font-weight: 600; padding: 5px 8px; }
+  .priority-high .priority-label { background: #593531; color: #ffe4df; }
+  .priority-mid .priority-label { background: #4a3e26; color: #fff1c8; }
+  .priority-low .priority-label { background: #284638; color: #d8ffeb; }
   .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-bottom: 14px; }
   .stat-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
   .stat-card .k { font-size: 11px; color: var(--muted); }
@@ -60,11 +71,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .cluster-list { display: flex; flex-wrap: wrap; gap: 8px; }
   .cluster-chip { background: rgba(231,76,60,0.14); border: 1px solid rgba(231,76,60,0.45); color: var(--text); border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; }
   .cluster-chip:hover { background: rgba(231,76,60,0.26); }
-  .p-card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 12px; border-left: 4px solid var(--border); }
+  .p-card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px 18px; margin-bottom: 12px; }
   .p-card.status-ok { opacity: 0.5; }
-  .priority-high { border-left-color: #e67e73; }
-  .priority-mid { border-left-color: #e9bd57; }
-  .priority-low { border-left-color: #6ab995; }
+  .priority-high { border-color: #ad645f; }
+  .priority-mid { border-color: #8d763f; }
+  .priority-low { border-color: #528b74; }
   .explanation { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px 16px; margin: 12px 0; line-height: 1.55; }
   .p-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; color: var(--muted); }
   .p-metrics { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
@@ -84,7 +95,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 @media (max-width: 760px) {
   body { height: auto; min-height: 100vh; overflow: auto; }
   .main { display: block; overflow: visible; }
-  aside { width: 100%; max-height: 35vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  aside { width: 100%; max-height: 180px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .aside-top select { min-width: 0; }
+  .controls, .controls label, header > div { min-width: 0; max-width: 100%; }
+  .controls select { max-width: 100%; }
+  .dna-label { display: block; }
+  .dna-label span { display: block; margin-top: 4px; }
+  #dna-bar { min-width: 0; }
   .content { overflow: visible; padding: 12px; }
   header { gap: 8px; }
   .controls { flex-wrap: wrap; }
@@ -112,26 +129,26 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <option value="heatmap">Podświetl przewidywalne słowa</option>
       </select>
     </label>
-    <button id="btn-only-first" aria-pressed="false">Pokaż pierwszą grupę</button>
+    <button id="btn-only-first" aria-pressed="false">Pokaż czerwone fragmenty</button>
     <button id="btn-hide-ok">Ukryj przejrzane</button>
     <button id="btn-hide-measurements">Ukryj dane / pomiary</button>
     <button id="btn-export-state">Eksportuj postęp</button>
   </div>
 </header>
 
-<div id="extraction-warning" class="note" role="note" hidden style="padding:8px 16px"></div>
+<details id="extraction-warning" class="note" hidden><summary>Ograniczenia odczytu pliku</summary><p id="extraction-warning-text"></p></details>
 
 <div id="dna-wrap">
   <div class="dna-label">
-    <strong>Mapa pracy · każdy prostokąt to jeden oceniony akapit</strong>
-    <span>Kliknij prostokąt, aby przejść do fragmentu</span>
+    <strong>Mapa ocenionych fragmentów</strong>
+    <span>Każdy prostokąt to akapit. Kliknij, aby go przeczytać.</span>
   </div>
   <div id="dna-bar" aria-label="Mapa ocenionych akapitów w kolejności pracy"></div>
   <div class="legend" aria-label="Legenda mapy">
-    <span><i class="swatch high" aria-hidden="true"></i>Pierwsza grupa</span>
-    <span><i class="swatch mid" aria-hidden="true"></i>Środkowa grupa</span>
-    <span><i class="swatch low" aria-hidden="true"></i>Ostatnia grupa</span>
-    <span>Grupy porównują akapity tej pracy, nie wskazują autorstwa.</span>
+    <span><i class="swatch high" aria-hidden="true"></i><b id="legend-high">Pierwsza grupa</b></span>
+    <span><i class="swatch mid" aria-hidden="true"></i><b id="legend-mid">Środkowa grupa</b></span>
+    <span><i class="swatch low" aria-hidden="true"></i><b id="legend-low">Ostatnia grupa</b></span>
+    <span class="legend-note">Kolory porównują fragmenty tej pracy. Żaden kolor nie oznacza „napisane przez AI”.</span>
   </div>
 </div>
 
@@ -248,12 +265,29 @@ function metricExplanation() {
   }[state.metric];
 }
 
+function groupLabels() {
+  return {
+    ppl: {high: "Czerwony: bardziej przewidywalne", mid: "Żółty: pośrodku", low: "Zielony: mniej przewidywalne"},
+    top10_rate: {high: "Czerwony: wyższy Top-10", mid: "Żółty: pośrodku", low: "Zielony: niższy Top-10"},
+    fast_detect_z: {high: "Czerwony: wyższa krzywizna", mid: "Żółty: pośrodku", low: "Zielony: niższa krzywizna"},
+  }[state.metric];
+}
+
+function colorReason(level) {
+  const descriptions = {
+    ppl: {high: "Należy do jednej trzeciej ocenionych akapitów z najniższym PPL, czyli najbardziej przewidywalnych dla modelu.", mid: "Jego PPL znajduje się w środkowej jednej trzeciej wyników tej pracy.", low: "Należy do jednej trzeciej akapitów z najwyższym PPL, czyli mniej przewidywalnych dla modelu."},
+    top10_rate: {high: "Należy do jednej trzeciej akapitów z najwyższym wynikiem Top-10 w tej pracy.", mid: "Jego wynik Top-10 znajduje się w środkowej jednej trzeciej wyników tej pracy.", low: "Należy do jednej trzeciej akapitów z najniższym wynikiem Top-10 w tej pracy."},
+    fast_detect_z: {high: "Należy do jednej trzeciej akapitów z najwyższą krzywizną w tej pracy.", mid: "Jego krzywizna znajduje się w środkowej jednej trzeciej wyników tej pracy.", low: "Należy do jednej trzeciej akapitów z najniższą krzywizną w tej pracy."},
+  };
+  return descriptions[state.metric]?.[level] || "Brak wyniku wybranej metryki.";
+}
+
 function documentRanking() {
   const rows = sortedByMetric(DATA.paragraphs.filter(p => isScored(p) && Number.isFinite(p.neural[state.metric])));
   return new Map(rows.map((p, i) => {
     const part = i / Math.max(1, rows.length);
     const level = part < 1/3 ? "high" : part < 2/3 ? "mid" : "low";
-    const label = {high: "Pierwsza grupa", mid: "Środkowa grupa", low: "Ostatnia grupa"}[level];
+    const label = groupLabels()[level];
     return [p.id, {level, label, rank: i + 1, total: rows.length}];
   }));
 }
@@ -278,7 +312,7 @@ function jump(sid, pid) {
     state.onlyFirst = false;
     el("btn-only-first").setAttribute("aria-pressed", "false");
     el("btn-only-first").classList.remove("active");
-    el("btn-only-first").textContent = "Pokaż pierwszą grupę";
+    el("btn-only-first").textContent = "Pokaż czerwone fragmenty";
   }
   if (state.hideMeasurements && DATA.paragraphs.some(p => p.id === pid && p.is_measurement)) {
     state.hideMeasurements = false;
@@ -294,6 +328,11 @@ function renderMap() {
   if (!full) return;
   const scored = DATA.paragraphs.filter(isScored);
   const ranking = documentRanking();
+  const groupCounts = {high: 0, mid: 0, low: 0};
+  for (const rank of ranking.values()) groupCounts[rank.level]++;
+  for (const level of ["high", "mid", "low"]) {
+    el("legend-" + level).textContent = `${groupLabels()[level]} · ${groupCounts[level]}`;
+  }
   el("dna-bar").innerHTML = scored.map(p => {
     const priority = ranking.get(p.id);
     const label = `${p.id} · ${priority?.label || "Brak wyniku wybranej metryki"} · ${metricNames[state.metric]} ${fmt(p.neural[state.metric])}`;
@@ -341,11 +380,8 @@ function scoreCard(p, clustered, belowThreshold, priority) {
     <div class="p-head">
       <div class="p-metrics"><strong>${escapeHtml(p.id)}${Number.isInteger(p.source_line) ? ` · wiersz ${p.source_line}` : ""}</strong>
         <span class="pill priority-label">${escapeHtml(priority.label)} · ${priority.rank}/${priority.total} w całej pracy</span>
-        <span class="pill">PPL <b>${fmt(p.neural.ppl)}</b></span>
-        <span class="pill">Krzywizna surowa <b>${fmt(p.neural.fast_detect_z)}</b></span>
-        <span class="pill">Krzywizna przeskalowana do 100 tokenów <b>${fmt(p.neural.fast_detect_z100)}</b></span>
-        <span class="pill">Top-10 <b>${fmt(p.neural.top10_rate, 1, "%")}</b></span>
-        <span class="pill">${p.word_count} słów · ${p.neural.token_count ?? "—"} tokenów</span>
+        <span class="pill">${escapeHtml(metricNames[state.metric])} <b>${fmt(p.neural[state.metric], state.metric === "top10_rate" ? 1 : 2, state.metric === "top10_rate" ? "%" : "")}</b></span>
+        <span class="pill">${p.word_count} słów</span>
         ${p.is_measurement ? '<span class="pill" title="Oznaczenie według reguły opisanej w konfiguracji analizy">Dane / pomiary</span>' : ""}
         ${belowThreshold ? '<span class="pill pill-cluster">Poniżej progu przeglądu</span>' : ""}
         ${clustered ? '<span class="pill pill-cluster">Seria poniżej progu</span>' : ""}
@@ -355,7 +391,11 @@ function scoreCard(p, clustered, belowThreshold, priority) {
         <button data-status="reviewed" aria-pressed="${status === "reviewed"}" class="${status === "reviewed" ? "active" : ""}">Przejrzano</button>
       </div>
     </div>
+    <p class="card-insight"><strong>Dlaczego ten kolor?</strong> ${escapeHtml(colorReason(priority.level))}</p>
     <div class="p-text">${text}</div>
+    <details class="p-details"><summary>Wszystkie wyniki tego akapitu</summary>
+      <p>PPL ${fmt(p.neural.ppl)} · Top-10 ${fmt(p.neural.top10_rate, 1, "%")} · Krzywizna ${fmt(p.neural.fast_detect_z)} · Krzywizna dla 100 tokenów ${fmt(p.neural.fast_detect_z100)} · ${p.neural.token_count ?? "—"} tokenów</p>
+    </details>
     ${styleDetails(p.style)}
   </article>`;
 }
@@ -403,7 +443,7 @@ function renderMain() {
     <h2>${escapeHtml(sec?.title || "Cały dokument")}</h2>
     <div class="explanation">
       <p class="lead"><strong>Ten raport pomaga wybrać fragmenty do przeczytania.</strong> Nie potrafi ustalić, czy tekst napisała osoba czy AI.</p>
-      <p class="metric-help">${escapeHtml(metricExplanation())} Kolory dzielą ocenione akapity całej pracy na trzy grupy o podobnej liczebności. Pierwsza grupa powstanie zawsze — także w pracy napisanej samodzielnie. Kliknij prostokąt lub użyj przycisku „Pokaż pierwszą grupę”, aby przeczytać fragmenty.</p>
+      <p class="metric-help">${escapeHtml(metricExplanation())} Kolory dzielą ocenione akapity całej pracy na trzy grupy o podobnej liczebności. Pierwsza grupa powstanie zawsze — także w pracy napisanej samodzielnie. Kliknij prostokąt lub użyj przycisku „Pokaż czerwone fragmenty”, aby przeczytać wybrane akapity.</p>
       <details><summary>Co oznaczają wyniki?</summary>
         <p>PPL pokazuje, jak przewidywalny był tekst dla tego modelu. Top-10 to udział fragmentów słów obecnych w dziesięciu najczęstszych propozycjach modelu. Krzywizna to dodatkowy wskaźnik statystyczny. Żaden z nich nie jest procentem użycia AI.</p>
         <p>Pokrycie dotyczy tylko tekstu uwzględnionego przez parser. Krótkie akapity nie dostają osobnej oceny, ale mogą tworzyć kontekst. Tabele i grafiki nie są oceniane. „Dane / pomiary” oznacza obecność wartości z jednostkami.</p>
@@ -446,7 +486,7 @@ el("meta-line").textContent = [
 const extraction = DATA.meta.extraction;
 if (Array.isArray(extraction?.warnings) && extraction.warnings.length) {
   const warningBox = el("extraction-warning");
-  warningBox.textContent = "Ograniczenia odczytu: " + extraction.warnings.join(" ");
+  el("extraction-warning-text").textContent = extraction.warnings.join(" ");
   warningBox.hidden = false;
 }
 const measurementRule = DATA.meta.measurement_rule;
@@ -481,7 +521,7 @@ el("btn-only-first").onclick = e => {
   state.onlyFirst = !state.onlyFirst;
   e.currentTarget.setAttribute("aria-pressed", String(state.onlyFirst));
   e.currentTarget.classList.toggle("active", state.onlyFirst);
-  e.currentTarget.textContent = state.onlyFirst ? "Pokaż wszystkie grupy" : "Pokaż pierwszą grupę";
+  e.currentTarget.textContent = state.onlyFirst ? "Pokaż wszystkie fragmenty" : "Pokaż czerwone fragmenty";
   renderMain();
 };
 el("btn-hide-ok").onclick = e => {
