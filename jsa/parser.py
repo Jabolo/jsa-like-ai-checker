@@ -32,16 +32,18 @@ MARKDOWN_OMISSIONS = {
 
 
 def extract_inline_text(inline_token):
-    """Przywróć tekst prozy z węzła Markdown bez kodu, przypisów i wzorów."""
+    """Odtwórz prozę i kod inline, pomijając obrazy, przypisy i wzory."""
     parts = []
     for child in inline_token.children or []:
         if child.type == "text":
-            parts.append(FOOTNOTE_REFERENCE_RE.sub("", child.content))
+            parts.append(MATH_RE.sub(" ", FOOTNOTE_REFERENCE_RE.sub("", child.content)))
         elif child.type in {"softbreak", "hardbreak"}:
             parts.append("\n")
-        elif child.type in {"code_inline", "image"}:
+        elif child.type == "code_inline":
+            parts.append(child.content)
+        elif child.type == "image":
             parts.append(" ")
-    return " ".join(MATH_RE.sub(" ", "".join(parts)).split())
+    return " ".join("".join(parts).split())
 
 
 def parse_markdown_thesis(md_text, min_words_for_ppl=45):

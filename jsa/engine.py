@@ -7,7 +7,7 @@ from uuid import uuid4
 
 from .parser import analyze_paragraph_style, parse_docx_thesis, parse_markdown_thesis
 
-PIPELINE_RELEASE = "2026-12-19-docx-v1"
+PIPELINE_RELEASE = "2026-12-23-inline-v2"
 INPUT_SUFFIXES = {".md", ".markdown", ".docx"}
 MEASUREMENT_RULE = (
     "Co najmniej dwa wystąpienia wartości z jednostką lub zapisów wartości p. "

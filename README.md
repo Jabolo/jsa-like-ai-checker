@@ -28,6 +28,8 @@ jsa diff IDENTYFIKATOR_1 IDENTYFIKATOR_2
 
 Akapity ze zmienionej sekcji są przeliczane ponownie, razem z krótkimi akapitami stanowiącymi kontekst. Cache uwzględnia tekst, kontekst, rewizję modelu i kod obliczeń. Ponowna analiza bez zmian korzysta z lokalnych wyników. Każdy pomiar tworzy osobny zapis w historii. Diff porównuje wyłącznie ocenione akapity i stosuje heurystykę dopasowania, która może się mylić przy dużych zmianach lub zmianie kolejności.
 
+Treść kodu inline Markdown jest uwzględniana w analizie. Osobne bloki kodu pozostają wyłączone. Zmiana ekstrakcji może zmienić wynik i liczbę ocenionych akapitów.
+
 Dane i pełne raporty trafiają domyślnie do `~/.local/share/jsa`. Zmienna `JSA_HOME` pozwala wybrać katalog. Pełny HTML i historia zawierają tekst dokumentu, a cache przechowuje treść w wynikach tokenów. Plik aggregate.json nie zawiera tekstu akapitów. Dla wrażliwych dokumentów upewnij się, że możesz je przetwarzać w Colabie.
 
 CLI tworzy osobną sesję T4 i próbuje ją zamknąć po zakończeniu, błędzie oraz SIGTERM. Nazwa sesji jest widoczna na stderr. Po awarii komputera lub wymuszonym SIGKILL sprawdź `colab sessions` i w razie potrzeby `colab stop -s NAZWA`. Koszty i dostępność GPU zależą od konta. Próbka DOCX została zweryfikowana na Colab T4 z modelem Bielik NF4.
