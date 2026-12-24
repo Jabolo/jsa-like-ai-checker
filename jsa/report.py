@@ -33,7 +33,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .swatch.high, .dna-cell.high { background: #e67e73; }
   .swatch.mid, .dna-cell.mid { background: #e9bd57; }
   .swatch.low, .dna-cell.low { background: #6ab995; }
-  .dna-cell.unknown { background: #758095; }
+  .dna-cell.unknown, .swatch.unknown { background: #758095; }
+  .dna-cell.q1, .swatch.q1 { background: #6ab995; }
+  .dna-cell.q2, .swatch.q2 { background: #a4c67d; }
+  .dna-cell.q3, .swatch.q3 { background: #e9bd57; }
+  .dna-cell.q4, .swatch.q4 { background: #e99b64; }
+  .dna-cell.q5, .swatch.q5 { background: #e67e73; }
+  .dna-cell.series { box-shadow: inset 0 0 0 2px #fff; }
+  .dna-cell.reviewed { position: relative; opacity: 1; }
+  .dna-cell.reviewed::after { content: "✓"; color: #10131a; font-size: 15px; font-weight: 900; position: absolute; inset: 0; line-height: 22px; text-align: center; }
+  .map-outline { width: 13px; height: 13px; border: 2px solid white; display: inline-block; }
+  .share-highlight { color: #fff; font-weight: 700; font-size: 20px; }
   .dna-cell:focus-visible, button:focus-visible, select:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   #dna-bar { overflow-x: auto; display: flex; height: 22px; width: 100%; gap: 1px; align-items: flex-end; }
   .dna-cell { flex: 1; min-width: 3px; height: 100%; padding: 0; border: 0; cursor: pointer; opacity: 0.85; transition: transform 0.1s; }
@@ -62,6 +72,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .lead { font-size: 15px; line-height: 1.5; margin: 0 0 8px; }
   .explanation strong { color: #fff; }
   .metric-help { color: var(--muted); margin: 8px 0 0; font-size: 13px; }
+  #simple-map-help { margin: 8px 0 12px; line-height: 1.45; }
   .card-section { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
   .pill.priority-label { font-weight: 600; padding: 5px 8px; }
   .priority-high .priority-label { background: #593531; color: #ffe4df; }
@@ -103,9 +114,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .controls, .controls label, header > div { min-width: 0; max-width: 100%; }
   .controls select { max-width: 100%; }
   .dna-label { display: block; }
-  .dna-label span { display: block; margin-top: 4px; }
+  .dna-label span, .dna-label label { display: block; margin-top: 8px; }
   #dna-bar { min-width: 0; height: auto; overflow: visible; flex-wrap: wrap; align-items: stretch; }
   .dna-cell { flex: 0 0 12px; min-width: 12px; height: 18px; }
+  .dna-cell.reviewed::after { line-height: 18px; }
   .content { overflow: visible; padding: 12px; }
   header { gap: 8px; }
   .controls { flex-wrap: wrap; }
@@ -146,10 +158,13 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 <div id="dna-wrap">
   <div class="dna-label">
     <strong>Mapa ocenionych fragmentów</strong>
+    <label id="simple-map-control">Widok mapy <select id="simple-map-mode" aria-describedby="simple-map-help"><option value="summary">Podsumowanie</option><option value="ppl">PPL</option><option value="top10_rate">Top-10</option><option value="fast_detect_z">Krzywizna</option></select></label>
     <span>Każdy prostokąt to akapit. Kliknij, aby go przeczytać.</span>
   </div>
+  <p id="simple-map-help" class="metric-help"></p>
   <div id="dna-bar" aria-label="Mapa ocenionych akapitów w kolejności pracy"></div>
-  <div class="legend" aria-label="Legenda mapy">
+  <div id="simple-legend" class="legend" aria-label="Legenda mapy"></div>
+  <div id="expert-legend" class="legend" aria-label="Legenda mapy">
     <span><i class="swatch high" aria-hidden="true"></i><b id="legend-high">Pierwsza grupa</b></span>
     <span><i class="swatch mid" aria-hidden="true"></i><b id="legend-mid">Środkowa grupa</b></span>
     <span><i class="swatch low" aria-hidden="true"></i><b id="legend-low">Ostatnia grupa</b></span>
@@ -186,7 +201,7 @@ const allowedStatuses = new Set(["todo", "reviewed"]);
 const statuses = new Map();
 const sectionMap = new Map(DATA.sections.map(s => [s.id, s]));
 const metricNames = {ppl: "PPL", fast_detect_z: "krzywizna surowa", top10_rate: "Top-10"};
-const state = {expert: false, selectedPid: null, section: null, metric: "ppl", view: "style", order: "order", search: "", hideReviewed: false, hideMeasurements: false, onlyFirst: false};
+const state = {expert: false, selectedPid: null, section: null, metric: "ppl", view: "style", order: "order", search: "", hideReviewed: false, hideMeasurements: false, onlyFirst: false, mapMetric: "summary"};
 
 function loadStatuses() {
   if (!full || !storageKey) return;
@@ -342,19 +357,39 @@ function jump(sid, pid) {
 function renderMap() {
   el("dna-wrap").hidden = !full;
   if (!full) return;
+  el("simple-map-control").hidden = state.expert;
+  el("simple-map-help").hidden = state.expert;
+  el("simple-legend").hidden = state.expert;
+  el("expert-legend").hidden = !state.expert;
   if (!state.expert) {
-    const contextIds = new Set();
-    DATA.paragraphs.forEach((p, i) => {
-      if (p.review_series != null) for (const n of [DATA.paragraphs[i - 1], DATA.paragraphs[i + 1]])
-        if (n && n.section_id === p.section_id && n.review_series == null && isScored(n) && typeof n.text === "string") contextIds.add(n.id);
-    });
-    el("legend-high").textContent = "Czerwony: seria do przeczytania";
-    el("legend-mid").textContent = "Żółty: sąsiedni kontekst";
-    el("legend-low").textContent = "Zielony: przejrzano";
-    el("dna-bar").innerHTML = DATA.paragraphs.filter(p => isScored(p) && typeof p.text === "string").map(p => {
-      const level = statuses.get(p.id) === "reviewed" ? "low" : p.review_series != null ? "high" : contextIds.has(p.id) ? "mid" : "unknown";
-      const label = `${p.id} · ${level === "high" ? "seria do przeczytania" : level === "mid" ? "sąsiedni kontekst" : level === "low" ? "przejrzano" : "pozostały akapit"}`;
-      return `<button type="button" class="dna-cell ${level}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" data-pid="${escapeHtml(p.id)}" data-sid="${escapeHtml(p.section_id)}"></button>`;
+    const metric = state.mapMetric === "summary" ? "ppl" : state.mapMetric;
+    const rows = DATA.paragraphs.filter(p => isScored(p) && Number.isFinite(p.neural[metric]));
+    const ordered = [...rows].sort((a, b) => metric === "ppl" ? b.neural[metric] - a.neural[metric] : a.neural[metric] - b.neural[metric]);
+    const ranks = new Map();
+    for (let i = 0; i < ordered.length;) {
+      let end = i + 1;
+      while (end < ordered.length && ordered[end].neural[metric] === ordered[i].neural[metric]) end++;
+      const level = Math.min(5, Math.floor(((i + end - 1) / 2) / ordered.length * 5) + 1);
+      for (let j = i; j < end; j++) ranks.set(ordered[j].id, level);
+      i = end;
+    }
+    const explanations = {
+      summary: "Kolory porównują przewidywalność akapitów w tej pracy, a obwódka oznacza serię do przeczytania.",
+      ppl: "Niższe PPL oznacza tekst bardziej przewidywalny dla modelu.",
+      top10_rate: "Wyższy Top-10 oznacza więcej fragmentów słów w dziesięciu propozycjach modelu.",
+      fast_detect_z: "Krzywizna to dodatkowy wskaźnik statystyczny, który sam nie wskazuje autorstwa."
+    };
+    const labels = metric === "ppl"
+      ? ["Najmniej przewidywalne", "Mniej przewidywalne", "Pośrodku", "Bardziej przewidywalne", "Najbardziej przewidywalne"]
+      : metric === "top10_rate"
+        ? ["Najniższy Top-10", "Niższy Top-10", "Środkowy Top-10", "Wyższy Top-10", "Najwyższy Top-10"]
+        : ["Najniższa krzywizna", "Niższa krzywizna", "Środkowa krzywizna", "Wyższa krzywizna", "Najwyższa krzywizna"];
+    el("simple-map-help").textContent = explanations[state.mapMetric];
+    el("simple-legend").innerHTML = labels.map((label, i) => `<span><i class="swatch q${i + 1}" aria-hidden="true"></i>${label}</span>`).join("") + '<span><i class="swatch unknown" aria-hidden="true"></i>Brak wyniku metryki</span><span><i class="map-outline" aria-hidden="true"></i>Seria do przeczytania</span><span>✓ Przejrzano</span><span class="legend-note">Kolory porównują wyniki w tej pracy; równe wartości mają ten sam kolor i żaden kolor nie ustala autorstwa.</span>';
+    el("dna-bar").innerHTML = DATA.paragraphs.filter(isScored).map(p => {
+      const level = ranks.get(p.id), reviewed = statuses.get(p.id) === "reviewed", series = p.review_series != null;
+      const label = `${p.id} · ${state.mapMetric === "summary" ? "" : `${metricNames[metric]} ${fmt(p.neural[metric])} · `}${level ? labels[level - 1] : "brak wyniku metryki"}${series ? " · seria do przeczytania" : ""}${reviewed ? " · przejrzano" : ""}`;
+      return `<button type="button" class="dna-cell ${level ? `q${level}` : "unknown"}${series ? " series" : ""}${reviewed ? " reviewed" : ""}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" data-pid="${escapeHtml(p.id)}" data-sid="${escapeHtml(p.section_id)}"></button>`;
     }).join(""); return;
   }
   const scored = DATA.paragraphs.filter(isScored);
@@ -405,12 +440,18 @@ function styleDetails(style) {
   </details>`;
 }
 
+function technicalContext(p) {
+  const kinds = {caption: "podpis", measurement: "dane lub pomiary", prose: "tekst ciągły", excluded: "wyłączony", unscored: "bez wyniku"};
+  const delta = Number.isFinite(p.local_ppl_delta) ? ` · Różnica PPL względem średniej bezpośrednio sąsiadujących ocenionych akapitów w tej samej sekcji: ${fmt(p.local_ppl_delta)}` : "";
+  return delta + (kinds[p.paragraph_kind] ? ` · Rodzaj akapitu: ${kinds[p.paragraph_kind]}` : "");
+}
+
 function scoreCard(p, clustered, belowThreshold, priority) {
   const status = statuses.get(p.id);
   priority = priority || {level: "unknown", label: "Brak wybranej metryki", rank: "—", total: "—"};
   const text = state.view === "heatmap" ? heatmapText(p) : escapeHtml(p.text);
   const caption = /^(?:rysunek|rys\.?|zdjęcie|wykres|tabela)\s*\d/i.test(p.text || "");
-  return `<article class="p-card priority-${priority.level} ${status === "reviewed" ? "status-ok" : ""}" id="card-${escapeHtml(p.id)}">
+  return `<article class="p-card priority-${priority.level} ${status === "reviewed" ? "status-ok" : ""}" id="card-${escapeHtml(p.id)}" data-review-pid="${escapeHtml(p.id)}">
     <div class="card-section">${escapeHtml(sectionMap.get(p.section_id)?.title || "Bez sekcji")}</div>
     <div class="p-head">
       <div class="p-metrics"><strong>${escapeHtml(p.id)}${Number.isInteger(p.source_line) ? ` · wiersz ${p.source_line}` : ""}</strong>
@@ -431,7 +472,7 @@ function scoreCard(p, clustered, belowThreshold, priority) {
     ${caption ? '<p class="card-insight">Podpisy często mają schematyczną formę. Sprawdź ich zgodność z ilustracją lub tabelą.</p>' : ""}
     <div class="p-text">${text}</div>
     <details class="p-details"><summary>Wszystkie wyniki tego akapitu</summary>
-      <p>PPL ${fmt(p.neural.ppl)} · Top-10 ${fmt(p.neural.top10_rate, 1, "%")} · Krzywizna ${fmt(p.neural.fast_detect_z)} · Krzywizna dla 100 tokenów ${fmt(p.neural.fast_detect_z100)} · ${p.neural.token_count ?? "—"} tokenów</p>
+      <p>PPL ${fmt(p.neural.ppl)} · Top-10 ${fmt(p.neural.top10_rate, 1, "%")} · Krzywizna ${fmt(p.neural.fast_detect_z)} · Krzywizna dla 100 tokenów ${fmt(p.neural.fast_detect_z100)} · ${p.neural.token_count ?? "—"} tokenów${technicalContext(p)}</p>
     </details>
     ${styleDetails(p.style)}
   </article>`;
@@ -522,7 +563,7 @@ function reviewCard(p) {
       <button data-status="todo" aria-pressed="${status === "todo"}">Do przejrzenia</button>
       <button data-status="reviewed" aria-pressed="${status === "reviewed"}">Przejrzano</button>
     </div>
-    <details class="p-details"><summary>Wyniki akapitu</summary><p>PPL ${fmt(p.neural?.ppl)} · Top-10 ${fmt(p.neural?.top10_rate, 1, "%")} · Krzywizna ${fmt(p.neural?.fast_detect_z)}</p></details>
+    <details class="p-details"><summary>Wyniki akapitu</summary><p>PPL ${fmt(p.neural?.ppl)} · Top-10 ${fmt(p.neural?.top10_rate, 1, "%")} · Krzywizna ${fmt(p.neural?.fast_detect_z)}${technicalContext(p)}</p></details>
   </article>`;
 }
 function renderReviewMain() {
@@ -553,7 +594,8 @@ function renderReviewMain() {
   const selectedOutside = state.selectedPid && !series.some(run => run.some(p => p.id === state.selectedPid) || [DATA.paragraphs[DATA.paragraphs.indexOf(run[0]) - 1], DATA.paragraphs[DATA.paragraphs.indexOf(run.at(-1)) + 1]].some(p => p?.id === state.selectedPid && p.section_id === run[0].section_id));
   el("main-content").innerHTML = `<h2>${heading}</h2>
     <p class="lead">Raport pomaga wybrać fragmenty do przeczytania. Nie ustala autorstwa ani nie podaje procentu tekstu AI.</p>
-    <div class="summary-grid">${summaryCard("Akapity w seriach", `${number(series.flat().length)} ze ${number(scored.length)} ocenionych akapitów`)}${summaryCard("Słowa w seriach", `${number(seriesWords)} z ${number(scoredWords)} ocenionych słów (${share})`)}</div>
+    <p class="lead"><span class="share-highlight">${share}</span> ocenionych słów znajduje się w seriach do przeczytania (${number(seriesWords)} z ${number(scoredWords)} słów).</p>
+    <div class="summary-grid">${summaryCard("Akapity w seriach", `${number(series.flat().length)} ze ${number(scored.length)} ocenionych akapitów`)}</div>
     <details class="note"><summary>Jak wybrano fragmenty?</summary><p>Model porównuje ocenione akapity w całej pracy i wybiera grupę najniższej tercji PPL, czyli akapity najbardziej przewidywalne dla modelu; równe wyniki pozostają w tej samej grupie. Seria to co najmniej trzy takie kolejne akapity w tej samej sekcji. Podpisy oraz akapity bez oceny przerywają serię. Udział słów obliczono względem wszystkich słów w ocenionych akapitach. To wskazówka do lektury, nie ocena autorstwa; wyniki zależą od modelu i pracy, a częstość błędów nie jest znana.</p></details>
     ${series.length ? groupHtml : '<p class="note">Brak dłuższych serii. Możesz przejrzeć pojedyncze akapity poniżej.</p>'}
     <details ${selectedOutside || !series.length ? "open" : ""}><summary>Wszystkie ocenione akapity</summary>${DATA.paragraphs.filter(p => isScored(p) && typeof p.text === "string").map(reviewCard).join("")}</details>
@@ -613,6 +655,7 @@ el("btn-hide-measurements").hidden = !full || !DATA.paragraphs.some(p => isScore
 el("btn-export-state").hidden = !full;
 el("btn-hide-ok").setAttribute("aria-pressed", "false");
 el("btn-hide-measurements").setAttribute("aria-pressed", "false");
+el("simple-map-mode").onchange = e => { state.mapMetric = e.target.value; renderMap(); };
 el("metric-mode").onchange = e => { state.metric = e.target.value; render(); };
 el("view-mode").onchange = e => { state.view = e.target.value; renderMain(); };
 el("sort-sec").onchange = e => { state.order = e.target.value; renderSections(); };
@@ -687,6 +730,11 @@ render();
 
 
 
+from .review_tools import REVIEW_TOOLS
+
+HTML_TEMPLATE = HTML_TEMPLATE.replace("</body>", REVIEW_TOOLS + "</body>")
+
+
 def render_report(audit_data):
     """Render a standalone report and minimize the data embedded in its HTML."""
     audit_data = with_review(audit_data)
@@ -714,6 +762,11 @@ def render_report(audit_data):
             token_count = item["neural"].get("token_count")
             item["neural"]["token_count"] = token_count if type(token_count) is int and token_count >= 0 else None
             if mode == "full":
+                delta = p.get("local_ppl_delta")
+                if type(delta) in (int, float) and math.isfinite(delta):
+                    item["local_ppl_delta"] = delta
+                if isinstance(p.get("paragraph_kind"), str):
+                    item["paragraph_kind"] = p["paragraph_kind"]
                 for key in ("text", "tokens", "style", "source_line"):
                     if key in p:
                         item[key] = p[key]

@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from jsa.history import diff, history, save
+from jsa.history import _pairs, diff, history, save
 
 
 def export(run, texts, **changes):
@@ -49,6 +49,18 @@ class HistoryTest(unittest.TestCase):
         self.assertIsNone(d["paragraphs"][1]["delta"])
         self.assertNotIn("chapter", str(d))
 
+    def test_equal_replacement_block_with_shift_and_gaps(self):
+        # All texts change, so the matcher presents one equal-sized replacement.
+        # The block also exceeds the former 1,024-cell alignment limit.
+        old = [{'id': i, 'text': f'alpha{i} beta{i} gamma{i} old'} for i in range(40)]
+        new = [{'id': -1, 'text': 'entirely unrelated inserted content'}] + [
+            {'id': i, 'text': f'alpha{i} beta{i} gamma{i} revised'} for i in range(39)]
+        pairs = list(_pairs(old, new))
+        self.assertIn((None, new[0]), pairs)
+        self.assertIn((old[-1], None), pairs)
+        self.assertEqual([(a['id'], b['id']) for a, b in pairs if a and b],
+                         [(i, i) for i in range(39)])
+
     def test_coverage_and_config(self):
         save(self.root, export("a", ["A"]), "")
         save(self.root, export("b", ["A", "B"], precision="FP16"), "")
@@ -65,3 +77,43 @@ class HistoryTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             save(self.root, export("a", ["A"], invalid=float("nan")), "")
         self.assertEqual(history(self.root), [])
+
+    def test_legacy_selection_and_format_warning(self):
+        a = export('a', [str(i) for i in range(12)], input_format='md')
+        b = export('b', [str(i) for i in range(12)], input_format='docx')
+        for doc in (a, b):
+            doc['sections'] = [{'id': 's', 'title': '<script>alert(1)</script>'}]
+            for p in doc['paragraphs']:
+                p.update(section_id='s', word_count=10)
+        save(self.root, a, '')
+        save(self.root, b, '')
+        # Simulate summaries created before review fields existed.
+        summary = self.root / 'runs/a/summary.json'
+        data = json.loads(summary.read_text())
+        for k in ('series_count', 'selected_words', 'selected_share_pct'):
+            del data[k]
+        summary.write_text(json.dumps(data))
+        first = next(x for x in history(self.root) if x['run_id'] == 'a')
+        self.assertEqual((first['series_count'], first['selected_words'], first['selected_share_pct']), (1, 40, 100 / 3))
+        d = diff(self.root, 'a', 'b')
+        self.assertIn('format', d['warnings'][0])
+        self.assertEqual(d['review_counts']['retained'], 4)
+        from jsa.history import render_diff
+        html = render_diff(d)
+        self.assertIn('&lt;script&gt;', html)
+        self.assertNotIn('<script>', html)
+
+    def test_history_preserves_summaries_with_broken_optional_full_records(self):
+        for name in ('complete', 'legacy', 'valid'):
+            save(self.root, export(name, ['A']), '')
+        legacy = self.root / 'runs/legacy/summary.json'
+        row = json.loads(legacy.read_text())
+        del row['selected_words']
+        legacy.write_text(json.dumps(row))
+        for name in ('complete', 'legacy'):
+            (self.root / 'runs' / name / 'full.json').write_text('{broken')
+        rows = {r['run_id']: r for r in history(self.root)}
+        self.assertEqual(set(rows), {'complete', 'legacy', 'valid'})
+        self.assertEqual(rows['complete']['selected_words'], 0)
+        self.assertIsNone(rows['legacy']['selected_words'])
+        self.assertEqual(rows['legacy']['series_count'], row['series_count'])

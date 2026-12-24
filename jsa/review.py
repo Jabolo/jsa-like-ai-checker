@@ -48,7 +48,25 @@ def with_review(data):
             caption = False
             caption_known = False
         p.update(is_caption=caption, caption_known=caption_known, review_series=None, review_reason=None)
+        value = _ppl(p)
+        p['paragraph_kind'] = ('excluded' if p.get('excluded') else
+                               'unscored' if value is None else
+                               'caption' if caption else
+                               'measurement' if p.get('is_measurement') else 'prose')
+        p['local_ppl_delta'] = None
     result.setdefault("meta", {})["review_rule"] = REVIEW_RULE
+
+    # Only directly adjacent scored records in the same section are neighbors.
+    for i, p in enumerate(paragraphs):
+        value = _ppl(p)
+        if value is None:
+            continue
+        neighbors = [_ppl(paragraphs[j]) for j in (i - 1, i + 1)
+                     if 0 <= j < len(paragraphs)
+                     and paragraphs[j].get('section_id') == p.get('section_id')]
+        neighbors = [v for v in neighbors if v is not None]
+        if neighbors:
+            p['local_ppl_delta'] = value - sum(neighbors) / len(neighbors)
 
     rows = []
     for i, p in enumerate(paragraphs):

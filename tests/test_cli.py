@@ -67,6 +67,13 @@ class Flow(unittest.TestCase):
         self.assertEqual(len(run.call_args.args[1]['rows']),2)
         diff = self.invoke('diff',a['run_id'],c['run_id'])
         self.assertEqual(diff['counts'], dict(changed=1, unchanged=5, added=0, removed=0))
+        comparison = self.root / 'comparison.html'
+        result = self.invoke('diff', a['run_id'], c['run_id'], '--html', comparison)
+        self.assertEqual(result['html'], str(comparison))
+        self.assertIn('Porównanie analiz', comparison.read_text())
+        self.assertEqual(comparison.stat().st_mode & 0o777, 0o600)
+        self.invoke('diff', a['run_id'], c['run_id'], '--html', comparison, status=1)
+        self.assertIn('Porównanie analiz', comparison.read_text())
         self.assertEqual(len(self.invoke('history')),3)
         self.assertEqual(self.invoke('check',revised,'--context','akapit')['computed_groups'],6)
         self.assertEqual(self.invoke('check',revised,'--refresh')['cached_groups'],0)

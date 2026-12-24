@@ -113,7 +113,7 @@ def make_export(analysis, mode, threshold, style_enabled=False):
         keys = (
             "id", "section_id", "word_count", "excluded", "exclude_reason",
             "short_paragraph", "neural", "is_measurement", "is_caption",
-            "caption_known", "review_series", "review_reason",
+            "caption_known", "review_series", "review_reason", "paragraph_kind", "local_ppl_delta",
         )
         record = {key: p[key] for key in keys}
         if include_text and p["neural"]:

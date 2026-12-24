@@ -60,12 +60,22 @@ class ReviewTests(unittest.TestCase):
         full = make_export(data, 'full', None)
         aggregate = make_export(data, 'aggregate', None)
         for a, b in zip(full['paragraphs'], aggregate['paragraphs']):
-            for k in ('review_series', 'review_reason', 'is_caption', 'caption_known'):
+            for k in ('review_series', 'review_reason', 'is_caption', 'caption_known', 'paragraph_kind', 'local_ppl_delta'):
                 self.assertEqual(a[k], b[k])
             self.assertNotIn('text', b)
             self.assertNotIn('tokens', b)
         self.assertNotIn('secret.md', str(aggregate))
         self.assertNotIn('Secret', str(aggregate))
+
+    def test_kinds_and_immediate_local_neighbors(self):
+        rows = [row(0, 10), row(1, 20, is_caption=True), row(2, 40),
+                row(3, None), row(4, 8, section='other'), row(5, 12, section='other')]
+        rows[2]['is_measurement'] = True
+        rows[5]['excluded'] = True
+        out = with_review(document(rows))['paragraphs']
+        self.assertEqual([p['paragraph_kind'] for p in out],
+                         ['prose', 'caption', 'measurement', 'unscored', 'prose', 'excluded'])
+        self.assertEqual([p['local_ppl_delta'] for p in out], [-10, -5, 20, None, None, None])
 
 
 if __name__ == '__main__':

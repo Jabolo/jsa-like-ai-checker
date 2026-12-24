@@ -22,14 +22,14 @@ jsa check sample/przykladowa_praca.docx --preview
 jsa check sample/przykladowa_praca.docx
 uv run jsa report path/to/full.json --output path/to/new.html --json
 jsa history
-jsa diff IDENTYFIKATOR_1 IDENTYFIKATOR_2
+jsa diff IDENTYFIKATOR_1 IDENTYFIKATOR_2 --html porownanie.html
 ```
 
 `--preview` nie uruchamia GPU. `--context akapit` analizuje osobno akapity, domyślnie używany jest kontekst sekcji. `--refresh` pomija cache, a `--min-words` zmienia minimalną liczbę słów. Opcjonalny `--threshold LICZBA` dodaje wybrany przez użytkownika próg przeglądu PPL. Nie jest to skalibrowany próg AI i nie zmienia kolorów rankingu. Dla agenta dodaj `--json`, aby uzyskać JSON na stdout i kod wyjścia 0 lub 1.
 
 `jsa report` tworzy lokalnie nowy raport HTML z istniejącego `full.json`. Nie łączy się z Colabem, nie uruchamia GPU i nie nadpisuje pliku wyjściowego.
 
-Akapity ze zmienionej sekcji są przeliczane ponownie, razem z krótkimi akapitami stanowiącymi kontekst. Cache uwzględnia tekst, kontekst, rewizję modelu i kod obliczeń. Ponowna analiza bez zmian korzysta z lokalnych wyników. Każdy pomiar tworzy osobny zapis w historii. Diff porównuje wyłącznie ocenione akapity i stosuje heurystykę dopasowania, która może się mylić przy dużych zmianach lub zmianie kolejności.
+Akapity ze zmienionej sekcji są przeliczane ponownie, razem z krótkimi akapitami stanowiącymi kontekst. Cache uwzględnia tekst, kontekst, rewizję modelu i kod obliczeń. Ponowna analiza bez zmian korzysta z lokalnych wyników. Każdy pomiar tworzy osobny zapis w historii. `jsa history` pokazuje identyfikatory, pokrycie, liczbę serii i udział wybranych słów. `jsa diff` porównuje dwa identyfikatory, a `--html` zapisuje samodzielny raport porównania bez nadpisywania istniejącego pliku. HTML pokazuje m.in. serie i zmiany wyboru do przeglądu, bez tekstu akapitów; może zawierać nazwy sekcji. Diff porównuje wyłącznie ocenione akapity i stosuje heurystykę dopasowania, która może się mylić przy dużych zmianach lub zmianie kolejności. Ostrzeżenia sygnalizują różnice konfiguracji i ograniczenia porównania.
 
 Treść kodu inline Markdown jest uwzględniana w analizie. Osobne bloki kodu pozostają wyłączone. Zmiana ekstrakcji może zmienić wynik i liczbę ocenionych akapitów.
 
@@ -47,9 +47,13 @@ Notebooki w repozytorium i na Google Drive są historyczne: nie pobierają autom
 
 Domyślny raport prostego przeglądu wskazuje serie co najmniej trzech kolejnych akapitów z najniższej tercji PPL w dokumencie. Akapity muszą należeć do tej samej sekcji. Akapity bez wyniku i podpisy przerywają serię. Akapity z pomiarami pozostają w raporcie. Procent oznacza udział ocenionych słów objętych zaznaczonymi seriami, a nie prawdopodobieństwo użycia AI.
 
-Czerwony oznacza zaznaczoną serię, żółty — jej kontekst, zielony — fragment oznaczony jako ręcznie sprawdzony; pozostałe fragmenty są neutralne. W trybie eksperckim kolory pokazują dotychczasowe względne tercyle osobno dla każdej metryki. Opcjonalny `--threshold LICZBA` jest niezależnym, ręcznie wybranym progiem PPL; nie zastępuje rankingu kolorów.
+Na mapie prostego widoku pięć kolorów pokazuje względne położenie wyniku w tej pracy: od zielonego dla najmniej przewidywalnych akapitów do czerwonego dla najbardziej przewidywalnych. Równe wyniki mają ten sam kolor. Po wybraniu innej metryki szary oznacza brak jej wyniku. Obwódka wskazuje serię do przeczytania, a ✓ oznacza ręczne przejrzenie; nie zmieniają one koloru. W trybie eksperckim kolory pokazują względne tercyle wybranej metryki. Opcjonalny `--threshold LICZBA` jest niezależnym, ręcznie wybranym progiem PPL; nie zastępuje rankingu kolorów. Podział na kolory i dodatkowe wskazówki nie zmieniają pomiarów modelu ani reguły wyznaczania serii.
+
+Przy akapicie może pojawić się lokalna różnica PPL: jego wynik minus średnia PPL bezpośrednio sąsiadujących ocenionych akapitów w tej samej sekcji. Bez takiego sąsiada różnica nie jest wyznaczana. To kontekst do lektury, nie wynik autorstwa.
 
 PPL opisuje przewidywalność tekstu przez model, nie autorstwo. Wynik może zależeć od dokumentu, formatu i kontekstu. Zielony fragment nie potwierdza ludzkiego autorstwa.
+
+W pełnym raporcie można oznaczać akapity jako przejrzane i dodawać notatki. Postęp i notatki są zapisywane lokalnie w przeglądarce, jeśli jej pamięć jest dostępna. Menu „Postęp i podsumowanie” pozwala wyeksportować je do JSON i zaimportować z powrotem do raportu tej samej analizy; import zastępuje bieżący postęp. Plik jest powiązany z identyfikatorem analizy i może zawierać poufne notatki. Chronić go tak jak pełny raport. Opcja „Drukuj podsumowanie / PDF” otwiera okno drukowania przeglądarki; można w nim wybrać zapis do PDF. Podsumowanie zawiera identyfikator i nazwę źródła, serie, decyzje oraz notatki, więc również może zawierać dane poufne.
 
 Przeczytaj wybrane fragmenty w kontekście, sprawdź źródła, dane oraz historię zmian, jeśli jest dostępna. Podpisy i tekst z pomiarami bywają schematyczne. Raport może pomijać elementy dokumentu; sprawdź ostrzeżenia i pokrycie. Wynik może pomagać organizować lekturę, ale sam nie uzasadnia zarzutu ani decyzji wobec autora.
 

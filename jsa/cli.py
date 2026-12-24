@@ -27,6 +27,11 @@ def export_report(source, output):
     export = with_review(export)
     summary = review_summary(export)
     html = report.render_report(export)
+    _publish_html(output, html)
+    return dict(summary, report=str(output))
+
+
+def _publish_html(output, html):
     # Publish only a complete file. Linking refuses existing paths, including symlinks.
     with TemporaryDirectory(prefix=".jsa-report-", dir=output.parent) as temp:
         staged = Path(temp) / "report.html"
@@ -34,7 +39,6 @@ def export_report(source, output):
         with os.fdopen(fd, "w", encoding="utf-8") as file:
             file.write(html)
         os.link(staged, output)
-    return dict(summary, report=str(output))
 
 
 def check(args, root):
@@ -83,6 +87,7 @@ def main(argv=None):
     d = commands.add_parser("diff", help="porównaj dwa identyfikatory z historii")
     d.add_argument("before")
     d.add_argument("after")
+    d.add_argument("--html", type=Path, help="zapisz samodzielne porównanie HTML")
     for sub in commands.choices.values():
         sub.add_argument("--json", action="store_true", help="jeden dokument JSON na stdout")
     args = parser.parse_args(argv)
@@ -98,6 +103,9 @@ def main(argv=None):
                 result = export_report(args.file, args.output)
             elif args.command == "diff":
                 result = history.diff(root, args.before, args.after)
+                if args.html:
+                    _publish_html(args.html, history.render_diff(result))
+                    result['html'] = str(args.html)
             else:
                 result = history.history(root)
         print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=None if args.json else 2))
