@@ -276,21 +276,27 @@ function groupLabels() {
 
 function colorReason(level) {
   const descriptions = {
-    ppl: {high: "Należy do jednej trzeciej ocenionych akapitów z najniższym PPL, czyli najbardziej przewidywalnych dla modelu.", mid: "Jego PPL znajduje się w środkowej jednej trzeciej wyników tej pracy.", low: "Należy do jednej trzeciej akapitów z najwyższym PPL, czyli mniej przewidywalnych dla modelu."},
-    top10_rate: {high: "Należy do jednej trzeciej akapitów z najwyższym wynikiem Top-10 w tej pracy.", mid: "Jego wynik Top-10 znajduje się w środkowej jednej trzeciej wyników tej pracy.", low: "Należy do jednej trzeciej akapitów z najniższym wynikiem Top-10 w tej pracy."},
-    fast_detect_z: {high: "Należy do jednej trzeciej akapitów z najwyższą krzywizną w tej pracy.", mid: "Jego krzywizna znajduje się w środkowej jednej trzeciej wyników tej pracy.", low: "Należy do jednej trzeciej akapitów z najniższą krzywizną w tej pracy."},
+    ppl: {high: "Należy do grupy ocenionych akapitów z najniższym PPL, czyli najbardziej przewidywalnych dla modelu.", mid: "Jego PPL znajduje się w środkowej grupie wyników tej pracy.", low: "Należy do grupy akapitów z najwyższym PPL, czyli mniej przewidywalnych dla modelu."},
+    top10_rate: {high: "Należy do grupy akapitów z najwyższym wynikiem Top-10 w tej pracy.", mid: "Jego wynik Top-10 znajduje się w środkowej grupie wyników tej pracy.", low: "Należy do grupy akapitów z najniższym wynikiem Top-10 w tej pracy."},
+    fast_detect_z: {high: "Należy do grupy akapitów z najwyższą krzywizną w tej pracy.", mid: "Jego krzywizna znajduje się w środkowej grupie wyników tej pracy.", low: "Należy do grupy akapitów z najniższą krzywizną w tej pracy."},
   };
   return descriptions[state.metric]?.[level] || "Brak wyniku wybranej metryki.";
 }
 
 function documentRanking() {
   const rows = sortedByMetric(DATA.paragraphs.filter(p => isScored(p) && Number.isFinite(p.neural[state.metric])));
-  return new Map(rows.map((p, i) => {
-    const part = i / Math.max(1, rows.length);
+  const result = new Map();
+  for (let i = 0; i < rows.length;) {
+    let end = i + 1;
+    while (end < rows.length && rows[end].neural[state.metric] === rows[i].neural[state.metric]) end++;
+    const part = ((i + end - 1) / 2) / Math.max(1, rows.length);
     const level = part < 1/3 ? "high" : part < 2/3 ? "mid" : "low";
-    const label = groupLabels()[level];
-    return [p.id, {level, label, rank: i + 1, total: rows.length}];
-  }));
+    for (let j = i; j < end; j++) {
+      result.set(rows[j].id, {level, label: groupLabels()[level], rank: i + 1, total: rows.length});
+    }
+    i = end;
+  }
+  return result;
 }
 
 function heatmapText(p) {
@@ -376,6 +382,7 @@ function scoreCard(p, clustered, belowThreshold, priority) {
   const status = statuses.get(p.id);
   priority = priority || {level: "unknown", label: "Brak wybranej metryki", rank: "—", total: "—"};
   const text = state.view === "heatmap" ? heatmapText(p) : escapeHtml(p.text);
+  const caption = /^(?:rysunek|rys\.?|zdjęcie|wykres|tabela)\s*\d/i.test(p.text || "");
   return `<article class="p-card priority-${priority.level} ${status === "reviewed" ? "status-ok" : ""}" id="card-${escapeHtml(p.id)}">
     <div class="card-section">${escapeHtml(sectionMap.get(p.section_id)?.title || "Bez sekcji")}</div>
     <div class="p-head">
@@ -384,6 +391,7 @@ function scoreCard(p, clustered, belowThreshold, priority) {
         <span class="pill">${escapeHtml(metricNames[state.metric])} <b>${fmt(p.neural[state.metric], state.metric === "top10_rate" ? 1 : 2, state.metric === "top10_rate" ? "%" : "")}</b></span>
         <span class="pill">${p.word_count} słów</span>
         ${p.is_measurement ? '<span class="pill" title="Oznaczenie według reguły opisanej w konfiguracji analizy">Dane / pomiary</span>' : ""}
+        ${caption ? '<span class="pill">Możliwy podpis ilustracji lub tabeli</span>' : ""}
         ${belowThreshold ? '<span class="pill pill-cluster">Poniżej progu przeglądu</span>' : ""}
         ${clustered ? '<span class="pill pill-cluster">Seria poniżej progu</span>' : ""}
       </div>
@@ -393,6 +401,7 @@ function scoreCard(p, clustered, belowThreshold, priority) {
       </div>
     </div>
     <p class="card-insight"><strong>Dlaczego ten kolor?</strong> ${escapeHtml(colorReason(priority.level))}</p>
+    ${caption ? '<p class="card-insight">Podpisy często mają schematyczną formę. Sprawdź ich zgodność z ilustracją lub tabelą.</p>' : ""}
     <div class="p-text">${text}</div>
     <details class="p-details"><summary>Wszystkie wyniki tego akapitu</summary>
       <p>PPL ${fmt(p.neural.ppl)} · Top-10 ${fmt(p.neural.top10_rate, 1, "%")} · Krzywizna ${fmt(p.neural.fast_detect_z)} · Krzywizna dla 100 tokenów ${fmt(p.neural.fast_detect_z100)} · ${p.neural.token_count ?? "—"} tokenów</p>
@@ -437,17 +446,18 @@ function renderMain() {
     </button>`).join("") : "";
   const below = Number.isFinite(threshold) ? scored.filter(p => p.neural.ppl < threshold) : [];
   const thresholdText = Number.isFinite(threshold)
-    ? `Roboczy próg przeglądu PPL &lt; ${escapeHtml(threshold)} · ${below.length} / ${scored.length} akapitów z wynikiem i ${words(below)} / ${words(scored)} słów z wynikiem poniżej progu.
+    ? `Ręcznie ustawiony próg przeglądu PPL &lt; ${escapeHtml(threshold)} (nie jest progiem wykrycia AI) · ${below.length} / ${scored.length} akapitów z wynikiem i ${words(below)} / ${words(scored)} słów z wynikiem poniżej progu.
        Liczba serii co najmniej 3 kolejnych akapitów poniżej progu w obrębie sekcji wynosi ${clusters.length}.`
     : "Próg PPL nie jest ustawiony; nie istnieje tu zwalidowana granica autorstwa.";
   el("main-content").innerHTML = `
     <h2>${escapeHtml(sec?.title || "Cały dokument")}</h2>
     <div class="explanation">
       <p class="lead"><strong>Ten raport pomaga wybrać fragmenty do przeczytania.</strong> Nie potrafi ustalić, czy tekst napisała osoba czy AI.</p>
-      <p class="metric-help">${escapeHtml(metricExplanation())} Kolory dzielą ocenione akapity całej pracy na trzy grupy o podobnej liczebności. Pierwsza grupa powstanie zawsze — także w pracy napisanej samodzielnie. Kliknij prostokąt lub użyj przycisku „Pokaż czerwone fragmenty”, aby przeczytać wybrane akapity.</p>
+      <p class="metric-help">${escapeHtml(metricExplanation())} Kolory porównują akapity całej pracy; jednakowe wyniki mają ten sam kolor. Czerwona grupa może pojawić się także w pracy napisanej samodzielnie. Kliknij prostokąt lub użyj przycisku „Pokaż czerwone fragmenty”, aby przeczytać wybrane akapity.</p>
+      <p class="metric-help"><strong>Jak przejrzeć pracę:</strong> zacznij od czerwonych fragmentów, przeczytaj je w kontekście i sprawdź źródła, zgodność liczb oraz historię zmian, jeśli jest dostępna. Podpisy i opisy pomiarów bywają schematyczne. Sam kolor ani wynik nie uzasadnia zarzutu użycia AI.</p>
       <details><summary>Co oznaczają wyniki?</summary>
         <p>PPL pokazuje, jak przewidywalny był tekst dla tego modelu. Top-10 to udział fragmentów słów obecnych w dziesięciu najczęstszych propozycjach modelu. Krzywizna to dodatkowy wskaźnik statystyczny. Żaden z nich nie jest procentem użycia AI.</p>
-        <p>Pokrycie dotyczy tylko tekstu uwzględnionego przez parser. Krótkie akapity nie dostają osobnej oceny, ale mogą tworzyć kontekst. Tabele i grafiki nie są oceniane. „Dane / pomiary” oznacza obecność wartości z jednostkami.</p>
+        <p>Pokrycie dotyczy tylko tekstu uwzględnionego przez parser. Krótkie akapity nie dostają osobnej oceny, ale mogą tworzyć kontekst. Tabele i grafiki nie są oceniane. „Dane / pomiary” oznacza obecność wartości z jednostkami. Ranking zależy od badanego dokumentu, formatu, modelu i kontekstu, dlatego kolorów z różnych prac nie można bezpośrednio porównywać. Nie wiadomo, jak często narzędzie popełnia błędy.</p>
       </details>
     </div>
     <div class="summary-grid">

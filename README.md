@@ -1,6 +1,6 @@
 # Analiza tekstu z Colab T4
 
-Wersja eksperymentalna. CLI wykonuje ekstrakcję lokalnie i przesyła tekst analizowanych sekcji do sesji Colab T4. Wynik jest sygnałem do przeglądu, nie dowodem autorstwa.
+Wersja eksperymentalna. CLI wykonuje ekstrakcję lokalnie i przesyła tekst analizowanych sekcji do sesji Colab T4. Celem jest poglądowy przegląd fragmentów pod kątem użycia AI. Narzędzie mierzy przewidywalność tekstu, nie wykrywa ani nie wyklucza użycia AI; jego skuteczność i częstość błędów nie są znane.
 
 ## Instalacja
 
@@ -24,7 +24,7 @@ jsa history
 jsa diff IDENTYFIKATOR_1 IDENTYFIKATOR_2
 ```
 
-`--preview` nie uruchamia GPU. `--context akapit` analizuje osobno akapity, domyślnie używany jest kontekst sekcji. `--refresh` pomija cache, a `--min-words` zmienia minimalną liczbę słów. Opcjonalny `--threshold 20` dodaje próg PPL do raportu. Dla agenta dodaj `--json`, aby uzyskać JSON na stdout i kod wyjścia 0 lub 1.
+`--preview` nie uruchamia GPU. `--context akapit` analizuje osobno akapity, domyślnie używany jest kontekst sekcji. `--refresh` pomija cache, a `--min-words` zmienia minimalną liczbę słów. Opcjonalny `--threshold LICZBA` dodaje wybrany przez użytkownika próg przeglądu PPL. Nie jest to skalibrowany próg AI i nie zmienia kolorów rankingu. Dla agenta dodaj `--json`, aby uzyskać JSON na stdout i kod wyjścia 0 lub 1.
 
 Akapity ze zmienionej sekcji są przeliczane ponownie, razem z krótkimi akapitami stanowiącymi kontekst. Cache uwzględnia tekst, kontekst, rewizję modelu i kod obliczeń. Ponowna analiza bez zmian korzysta z lokalnych wyników. Każdy pomiar tworzy osobny zapis w historii. Diff porównuje wyłącznie ocenione akapity i stosuje heurystykę dopasowania, która może się mylić przy dużych zmianach lub zmianie kolejności.
 
@@ -40,4 +40,10 @@ Jedynym utrzymywanym źródłem CLI jest katalog repozytorium i gałąź `main` 
 
 Notebooki w repozytorium i na Google Drive są historyczne: nie pobierają automatycznie zmian CLI i nie stanowią równorzędnej, aktualnej wersji. Pliki źródłowe prac mogą leżeć na Google Drive lub lokalnie; CLI odczytuje wskazaną ścieżkę, przesyła wyekstrahowany tekst do tymczasowej sesji Colab, a wyniki, historia i cache zapisuje lokalnie w `JSA_HOME` (domyślnie `~/.local/share/jsa`). Synchronizacja folderu Google Drive nie aktualizuje kodu repozytorium. Nie dodawaj prywatnych dokumentów, raportów ani cache do repozytorium, szczególnie publicznego.
 
-Kolory w raporcie oznaczają trzy części rankingu wybranej metryki w bieżącym zakresie, a nie ocenę autorstwa. PPL i pozostałe metryki nie mają tu zwalidowanych progów dla AI.
+## Jak korzystać z wyniku
+
+Kolory porównują ocenione akapity całej pracy według wybranej metryki. Przy PPL czerwony oznacza fragmenty bardziej przewidywalne dla modelu; nie oznacza „napisane przez AI”. Jednakowe wartości mają ten sam kolor. Inny dokument, format lub kontekst może zmienić ranking. Zielony nie potwierdza ludzkiego autorstwa.
+
+Przeczytaj wybrane fragmenty w kontekście, sprawdź źródła, dane oraz historię zmian, jeśli jest dostępna. Podpisy i tekst z pomiarami bywają schematyczne. Raport może pomijać elementy dokumentu; sprawdź ostrzeżenia i pokrycie. Wynik może pomagać organizować lekturę, ale sam nie uzasadnia zarzutu ani decyzji wobec autora.
+
+Nie wyznaczamy progu na podstawie pojedynczej pracy ani samych kolorów. Przyszła walidacja wymaga niezależnych prac ludzkich, AI i mieszanych, podziału po autorach i pracach oraz pomiaru fałszywych alarmów i czułości na odłożonym zbiorze. Do tego czasu progi autorstwa i prawdopodobieństwa użycia AI nie są dostępne.

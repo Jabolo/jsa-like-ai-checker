@@ -47,7 +47,7 @@ def main(argv=None):
     c.add_argument("--refresh", action="store_true", help="oblicz ponownie z pominięciem cache")
     c.add_argument("--context", choices=["sekcja","akapit"], default="sekcja")
     c.add_argument("--min-words", type=int, default=45)
-    c.add_argument("--threshold", default="", help="opcjonalny próg PPL")
+    c.add_argument("--threshold", default="", help="własny próg przeglądu PPL; nie oznacza wykrycia AI")
     commands.add_parser("history", help="lokalna historia pomiarów")
     d = commands.add_parser("diff", help="porównaj dwa identyfikatory z historii")
     d.add_argument("before")
