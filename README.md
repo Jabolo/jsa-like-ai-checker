@@ -100,3 +100,43 @@ Przeczytaj wybrane fragmenty w kontekście, sprawdź źródła, dane oraz histor
 Nie wyznaczamy progu na podstawie pojedynczej pracy ani samych kolorów. Przyszła walidacja wymaga niezależnych prac ludzkich, AI i mieszanych, podziału po autorach i pracach oraz pomiaru fałszywych alarmów i czułości na odłożonym zbiorze. Do tego czasu progi autorstwa i prawdopodobieństwa użycia AI nie są dostępne.
 
 [Checker v3.1 · Wyniki techniczne, budżety lektury i protokół](docs/results31.md) — dodaj `--technical` do lokalnego raportu v3 z priorytetami.
+
+### Checker v4 · Analiza SI
+
+Raport otwiera Wyniki, pokazuje zaznaczenia w kolejności tekstu i zachowuje
+wskazania v3.1, w tym odrębne wskazania v2 poza porównaniem. Potrzebny jest
+zgodny pełny raport v2 z tego samego pliku i oceniona próba czterech sygnałów
+użyta w v3.1. Przykład w powłoce bash lub zsh
+
+```bash
+args=(v4 praca.docx --reuse-v2 poprzedni/full.json --priorities-from smigiel-t4-01)
+jsa "${args[@]}" --output raport.html
+```
+
+Pierwsze wywołanie bez zapisanych pomiarów v4 zwraca skrót planu i nie wysyła
+tekstu. Tylko przy osobnej zgodzie na jednorazowe wysłanie treści narracji do
+Google Colab ustaw oczekiwany adres w `JSA_COLAB_ACCOUNT` i wykonaj
+
+```bash
+jsa "${args[@]}" --output raport.html --confirm-t4 SKRÓT_PLANU
+```
+
+Zgoda dotyczy analizy indywidualnej. Nie zmienia uprawnień korpusu. Rezerwacja
+próby jest jednorazowa. Po błędzie sprawdź stan sesji i zapisu przed dalszą
+pracą. Lokalny zapis `$JSA_HOME/research/v4` zawiera pozycje i cztery wartości
+dla tokenów bez tekstu. Zachowaj go w prywatnym katalogu. Kolejne wywołania
+bez opcji potwierdzenia korzystają z zapisu. Raport nie nadpisuje plików.
+
+```bash
+jsa "${args[@]}" --output prywatny.html --include-text
+```
+
+Ten wariant zawiera całą narrację. Wersja domyślna zawiera tylko mapę i dane
+liczbowe. Dla akapitu poniżej 45 słów szukamy najkrótszego polskiego fragmentu
+45–500 słów z sąsiadujących całych akapitów tej samej sekcji. Przy remisie
+wybieramy wcześniejszy początek. Łączymy wyniki tokenów z kontekstu sekcji
+i ponownie obliczamy cztery cechy. Stosujemy eksperymentalną regułę v3.1.
+Brak odpowiedniego fragmentu pozostawia lukę. Wskazanie obejmuje cały
+fragment. Udział liczymy po scaleniu zaznaczeń względem słów narracji
+wybranego rozdziału lub pracy. Wynik pomaga wybrać tekst do lektury.
+Nie jest miarą autorstwa ani prognozą oficjalnego wyniku JSA.

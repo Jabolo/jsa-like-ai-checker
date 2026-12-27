@@ -87,7 +87,7 @@ def _cli(name, action, *args, timeout=330):
     return proc.stdout
 
 
-def _run(folder, data, upload_guard=nullcontext):
+def _run(folder, data, upload_guard=nullcontext, *, job_source=_JOB):
     auth = subprocess.run(["colab", "sessions"], capture_output=True, text=True,
                           stdin=subprocess.DEVNULL, timeout=60)
     if auth.returncode or "Enter the authorization code" in (auth.stderr + auth.stdout):
@@ -95,7 +95,7 @@ def _run(folder, data, upload_guard=nullcontext):
     archive = folder / 'jsa.zip'
     with ZipFile(archive, 'w', compression=ZIP_DEFLATED) as z:
         z.write(Path(model.__file__), 'jsa_t4_model.py')
-        z.writestr('__main__.py', _JOB)
+        z.writestr('__main__.py', job_source)
         z.writestr('input.json', json.dumps(data, ensure_ascii=False))
     driver = folder / 'driver.py'
     driver.write_text(_DRIVER.replace('EXPECTED_SHA', hashlib.sha256(archive.read_bytes()).hexdigest()),

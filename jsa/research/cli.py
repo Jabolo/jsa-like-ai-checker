@@ -44,7 +44,22 @@ def evaluate_results(args, root):
     return results31.evaluate_file(args, root)
 
 
+def v4_action(args, root):
+    from . import v4
+    return v4.run(args, root)
+
+
 def register(commands):
+    v4 = commands.add_parser("v4", allow_abbrev=False, help="Analiza SI z kontekstem krótkich akapitów")
+    v4.add_argument("file", type=Path)
+    v4.add_argument("--reuse-v2", type=Path, required=True)
+    v4.add_argument("--priorities-from", required=True)
+    v4.add_argument("--output", type=Path, required=True)
+    v4.add_argument("--confirm-t4", metavar="PLAN")
+    v4.add_argument("--measure-only", action="store_true")
+    v4.add_argument("--include-text", action="store_true")
+    v4.set_defaults(handler=v4_action)
+
     bench = commands.add_parser("results31", help="Porównaj kolejki na opisanych rozdziałach Wyniki")
     bench.add_argument("file", type=Path)
     bench.set_defaults(handler=evaluate_results)
