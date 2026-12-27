@@ -151,7 +151,7 @@ def score(sections, paragraphs, context, precision):
     targets = [p for p in paragraphs if not p['excluded'] and p['section_id'] in active
                and (context == 'sekcja' or not p['short_paragraph'])]
     rows = [dict(section_id=ids[p['section_id']], text=p['text'], short_paragraph=p['short_paragraph'],
-                 excluded=False) for p in targets]
+                 excluded=False, evidence=p.get('evidence', False)) for p in targets]
     with tempfile.TemporaryDirectory(prefix='jsa-') as tmp:
         result = _run(Path(tmp), dict(rows=rows, context=context, precision=precision))
     meta = result['meta']

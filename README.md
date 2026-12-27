@@ -2,6 +2,29 @@
 
 Wersja eksperymentalna. CLI wykonuje ekstrakcję lokalnie i przesyła tekst analizowanych sekcji do sesji Colab T4. Celem jest poglądowy przegląd fragmentów pod kątem użycia AI. Narzędzie mierzy przewidywalność tekstu, nie wykrywa ani nie wyklucza użycia AI; jego skuteczność i częstość błędów nie są znane.
 
+## Checker v2 · eksperymentalna analiza narracji
+
+Polecenie `jsa v2` uruchamia nowy panel. Polecenie `jsa check` pozostaje zgodne z analizą v1.
+Uruchamiaj z bieżącego repozytorium lub ponownie zainstaluj narzędzie po zmianach.
+
+```bash
+uv run jsa v2 praca.docx --preview
+uv run jsa v2 praca.docx --baseline ID_POMIARU_V1 --json
+uv run jsa v2 praca.docx --refresh
+uv run jsa report /sciezka/full.json --output nowy-panel.html
+```
+
+- Podgląd działa lokalnie. Sprawdź liczbę wyłączeń i ostrzeżenia przed przekazaniem tekstu do Colaba. Pełny pomiar wysyła narrację, w tym krótkie akapity. Dokumenty mogą zawierać dane osobowe także w narracji. Dane z tabel i inne wyłączenia pozostają w lokalnym raporcie. Zabezpiecz folder `JSA_HOME`, historię, cache oraz notatki. Usunięcie samego HTML nie usuwa pozostałych kopii.
+- `--baseline` jest opcjonalny. Używa zapisanego pomiaru v1 o tej samej sumie SHA-256. Panel rozdziela serie i dodatkowe wskazania v1. Wiersz „Możliwe do wyboru” pokazuje w v1 strukturalny zasięg serii przed sprawdzeniem PPL, w v2 słowa z dostępną grupą porównawczą w akapicie lub oknie. Zakresy obu wersji różnią się. `jsa diff` porównuje pomiary w ramach jednej wersji.
+- `--min-words` (domyślnie 45) steruje jedynie samodzielnymi wskazaniami. Model przetwarza narrację w obrębie sekcji. Akapity poniżej 10 przypisanych tokenów są tylko kontekstem. Zmiana tekstu lub kontekstu wymaga ponownego pomiaru. Zmiana progu długości może korzystać z tych samych wyników tokenów.
+- Odczyt DOCX rozpoznaje podpisy na podstawie stylu lub etykiety z numerem i interpunkcją. Panel zachowuje widoczne odwołania Worda z kontrolek cytowań obok znormalizowanej treści modelu. To odczyt tekstu, nie wierna reprodukcja Worda. Nagłówki, osadzone obiekty, pola, grafiki, zmiany śledzone, przypisy i kontrolki blokowe mogą być pominięte. Rozpoznawanie elementów formalnych i załączników jest heurystyczne. Markdown ma uproszczony odczyt, m.in. bez treści tabel.
+- Okna po 150, 300 i 600 słów obejmują ocenioną narrację jednej sekcji. Krok wynosi połowę rozmiaru, a ostatnie okno dosuwamy do końca. Każdy token trafia do jednego słowa według początku tokenu, separator do następnego słowa lub ostatniego na końcu. PPL okna to wykładnik średniej straty tokenów, bez zaokrąglania mapy. Brak okien w krótkiej sekcji nie wyklucza indywidualnego wskazania. Wspólne słowa w zaznaczonych przedziałach liczymy raz.
+- Wskaźnik priorytetu to `(mediana log PPL − log PPL) / (1,4826 × MAD)`. Roboczy próg 1,5 i minimum 12 obserwacji są parametrami eksperymentalnymi. Nie ma narzuconej kwoty wskazań. Porównujemy oddzielnie rozmiary okien i akapity. Uwzględniamy początek sekcji, dla akapitów również długość (<90, 90–179, ≥180) i charakter pomiarowy. Gdy grupa jest za mała lub MAD wynosi zero, pomijamy kolejno rodzaj, długość i pozycję. Bez grupy ocena priorytetu pozostaje niedostępna. Okna zachodzą na siebie, obserwacje nie są niezależne.
+- Domyślnie punktem odniesienia jest analizowany dokument. Powtarzalna opcja `--reference ID_V2` pozwala zamiast tego podać zewnętrzne pomiary z historii. Dobierz legalnie dostępne, niezależne prace kontrolne tej samej dziedziny i języka. Narzędzie odrzuca ten sam plik, duplikaty SHA i niezgodne konfiguracje, ale nie potwierdza pochodzenia ani niezależności dokumentów. Każda jednostka ma taką samą wagę, więc długie dokumenty mogą dominować. To porównanie opisowe. Brak kalibracji, progów autorstwa i walidacji zgodności z oficjalnym JSA.
+- Przed użyciem do oceny skuteczności należy odłożyć niezależne dane testowe według autora i pracy, ustalić pochodzenie tekstu i granice zmian oraz zmierzyć fałszywe alarmy na pracach własnych, czułość i lokalizację na pracach mieszanych. Testy regresji nie zastępują tej walidacji.
+
+Testy lokalne uruchamia `uv run python -m unittest discover -s tests`. Test interakcji panelu wymaga Node.js i Playwright Chromium, opcjonalnie `JSA_TEST_CHROMIUM` ze ścieżką do binarnego Chromium.
+
 ## Instalacja
 
 Wymagany jest Python 3.11+, uv, Google Colab CLI i dostęp do konta Colab z T4.
@@ -43,7 +66,7 @@ Jedynym utrzymywanym źródłem CLI jest katalog repozytorium i gałąź `main` 
 
 Notebooki w repozytorium i na Google Drive są historyczne: nie pobierają automatycznie zmian CLI i nie stanowią równorzędnej, aktualnej wersji. Pliki źródłowe prac mogą leżeć na Google Drive lub lokalnie; CLI odczytuje wskazaną ścieżkę, przesyła wyekstrahowany tekst do tymczasowej sesji Colab, a wyniki, historia i cache zapisuje lokalnie w `JSA_HOME` (domyślnie `~/.local/share/jsa`). Synchronizacja folderu Google Drive nie aktualizuje kodu repozytorium. Nie dodawaj prywatnych dokumentów, raportów ani cache do repozytorium, szczególnie publicznego.
 
-## Jak korzystać z wyniku
+## Jak korzystać z wyniku v1
 
 Obwódka oznacza serię do przeczytania. Dodatkowa lista „Poza seriami” pokazuje pojedyncze akapity z czerwonej grupy wszystkich trzech metryk mapy podstawowej. Pomija podpisy i akapity już wybrane do serii. Miary korzystają z jednego modelu. Lista nie zmienia odsetka słów do przeglądu i nie jest niezależnym potwierdzeniem autorstwa.
 

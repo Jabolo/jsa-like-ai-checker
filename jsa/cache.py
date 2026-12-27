@@ -52,8 +52,9 @@ def measure(root, sections, rows, context, precision, min_words, refresh=False):
             pending = [p for _, block in missing for p in block]
             ids = {p["section_id"] for p in pending}
             meta = remote.score([s for s in sections if s["id"] in ids], pending, context, precision)
-            if meta["model_revision"] != model.MODEL_REVISION or not any(p["neural"] for p in pending):
-                raise RuntimeError("Brak wyników lub niezgodna rewizja modelu")
+        if meta["model_revision"] != model.MODEL_REVISION or not any(p["neural"] for p in rows):
+            raise RuntimeError("Brak wyników lub niezgodna rewizja modelu")
+        if missing:
             with db:
                 for key, block in missing:
                     scores = [(p["neural"], p.get("tokens")) for p in block]
