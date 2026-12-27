@@ -167,6 +167,10 @@ def _runtime(meta):
     return _digest([meta.get("tokenizer"), meta.get("runtime"), meta["gpu"]])
 
 
+def _checkpoint(directory, signature, key, sha, inputs):
+    return directory / (_digest([signature, key, sha, inputs]) + ".json.gz")
+
+
 @dataclass
 class _Job:
     rows: list
@@ -201,6 +205,20 @@ class _Job:
             for p in rows
         ]
         _validate(self.rows, self.scores)
+        return data
+
+    def compare_cached(self, directory, key, sha):
+        """Check this exact in-memory import. Never re-open the external full.json."""
+        _require(not directory.is_symlink(), "Katalog wyników nie może być dowiązaniem.")
+        sig = signature()
+        path = _checkpoint(directory, sig, key, sha, self.inputs)
+        if path.is_symlink() or path.exists():
+            cached = _Job(self.rows, self.inputs, self.words, path)
+            cached.read(sig)
+            _require(
+                cached.scores == self.scores and cached.runtime == self.runtime,
+                "Rozbieżne wyniki lokalne i full.json v2.",
+            )
 
     def read(self, sig):
         try:
@@ -334,8 +352,8 @@ def score(
             isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{64}", sha), "Wymagany SHA-256 źródła."
         )
         rows, inputs = _inputs(doc)
-        key = _digest([sig, doc["id"], sha, inputs])
-        job = _Job(rows, inputs, sum(p["word_count"] for p in rows), directory / (key + ".json.gz"))
+        path = _checkpoint(directory, sig, doc["id"], sha, inputs)
+        job = _Job(rows, inputs, sum(p["word_count"] for p in rows), path)
         jobs.append(job)
         if doc["id"] in reuse:
             job.reuse(reuse[doc["id"]], sha)

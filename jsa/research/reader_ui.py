@@ -1,7 +1,6 @@
-"""Private, read-only v3 view. Only render the supplied aggregate fields.
+"""Local v3 report. The optional reading workspace receives excerpts separately.
 
-Chapter titles must be anonymised by the caller. No file paths or text, model,
-identifiers from the corpus, or per-window metrics are embedded in the page.
+No chapter titles, corpus identifiers, file paths or model weights are needed.
 """
 
 from html import escape
@@ -136,7 +135,7 @@ def _layout(view):
     return f"<h3>Próba zmiany układu DOCX</h3><p>{text}</p>"
 
 
-def _chapter(row, index, blocked):
+def _chapter(row, index, blocked, held):
     chapter = _kind(row)
     title = _text(row.get("title"), f"Rozdział {index}")
     words, covered = row.get("words"), row.get("covered")
@@ -146,7 +145,7 @@ def _chapter(row, index, blocked):
     selected = None if blocked else row.get("selected")
     missed = _num(words - covered) if valid is not None else "—"
     if blocked:
-        selection = '<p class="muted">Wybór fragmentów wstrzymany dla całej pracy.</p>'
+        selection = f'<p class="muted">{held} dla całej pracy.</p>'
     else:
         selection = (
             "<dl>"
@@ -236,14 +235,14 @@ def _previous(view):
     </section>"""
 
 
-def _status(reasons):
+def _status(reasons, held):
     if reasons:
         items = "".join(
             f"<li>{_text(reason, 'Brak wystarczających danych.')}</li>" for reason in reasons
         )
         return f"""<section class="banner warning" id="status">
           <div class="badge" aria-hidden="true">Ⅱ</div>
-          <div class="stack"><h2>Wybór fragmentów wstrzymany</h2><ul>{items}</ul>
+          <div class="stack"><h2>{held}</h2><ul>{items}</ul>
           <p>Pomiar pokrycia pozostaje dostępny. Kreska w kolumnie lektury oznacza brak oceny.</p></div>
         </section>"""
     return """<section class="banner success" id="status">
@@ -252,12 +251,14 @@ def _status(reasons):
       <p>Wskazania pomagają ustalić kolejność lektury. Wymagają sprawdzenia kontekstu i źródeł.</p></div></section>"""
 
 
-def render_reader(view: dict) -> str:
+def render_reader(view: dict, *, excerpts=None) -> str:
     """Render a compact, standalone Polish reading dashboard for a single thesis."""
     reasons = list(view.get("reasons") or [])
     if not reasons and not _count(view.get("selected")):
         reasons.append("Brak wyniku wyboru dla tego dokumentu.")
     blocked = bool(reasons)
+    reading = bool(view.get("priorities"))
+    held = "Wybór skalibrowany wstrzymany" if reading else "Wybór fragmentów wstrzymany"
     words, covered = view.get("words"), view.get("covered")
     windows, matched = view.get("windows"), view.get("matched")
     chapters = view.get("chapters") or []
@@ -276,14 +277,19 @@ def render_reader(view: dict) -> str:
         f"Dopasowane okna · {_num(matched)} z {_num(windows)}",
     )
     if blocked:
-        summary += _stat("Do lektury w v3", "—", "Wybór wstrzymany", "pending")
+        summary += _stat(
+            "Wybór skalibrowany" if reading else "Do lektury w v3",
+            "—",
+            "Wybór wstrzymany",
+            "pending",
+        )
     else:
         summary += _stat(
-            "Słowa do lektury w v3",
+            "Wybór skalibrowany" if reading else "Słowa do lektury w v3",
             _num(selected),
             _pct(_ratio(selected, covered)) + " słów z pomiarem",
         )
-    rows = "".join(_chapter(c, i, blocked) for i, c in enumerate(chapters, 1))
+    rows = "".join(_chapter(c, i, blocked, held) for i, c in enumerate(chapters, 1))
     kinds = {_kind(c) for c in chapters}
     options = "".join(
         f'<option value="{k}">{v}</option>' for k, v in _CHAPTER.items() if k in kinds
@@ -312,6 +318,27 @@ def render_reader(view: dict) -> str:
         if metrics
         else ""
     )
+    workspace = css = script = end = ""
+    badge, title = "Raport lokalny", "Przegląd pracy"
+    heading = "h1"
+    footer = "Widok zbiorczy · Bez treści akapitów i danych autora. Filtry zmieniają wyłącznie listę rozdziałów."
+    if reading:
+        from . import priority_ui
+
+        css, script = priority_ui.asset(".css"), priority_ui.asset(".js")
+        workspace = priority_ui.render(view, excerpts, blocked)
+        heading = "h2"
+        title = "Walidacja i pokrycie pomiarów"
+        badge = (
+            "Raport prywatny · z tekstem" if excerpts is not None else "Raport lokalny · bez tekstu"
+        )
+        footer = "Raport działa lokalnie. " + (
+            "Zawiera fragmenty pracy. Zachowaj go w prywatnym katalogu."
+            if excerpts is not None
+            else "Nie zawiera treści akapitów."
+        )
+        workspace += '<div id="r-validation" class="stack">'
+        end = "</div>"
     return f"""<!doctype html>
 <html lang="pl">
 <head>
@@ -319,7 +346,7 @@ def render_reader(view: dict) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Checker v3 · Przegląd pracy</title>
-<style>{_STYLE}</style></head>
+<style>{_STYLE}{css}</style></head>
 <body>
 <header><div class="wrap between">
   <div class="brand">
@@ -330,15 +357,15 @@ def render_reader(view: dict) -> str:
     </svg>
     Checker <small>v3</small>
   </div>
-  <span class="pill">Raport lokalny</span>
+  <span class="pill">{badge}</span>
 </div></header>
-<main class="wrap stack">
+<main class="wrap stack">{workspace}
   <div class="intro between">
-   <div><h1>Przegląd pracy</h1>
+   <div><{heading}>{title}</{heading}>
    <p>Model nie wyznacza prawdopodobieństwa autorstwa ani udziału AI w pracy.</p></div>
    <div class="source"><b>{backend}</b><p>Zbiór · <code>{dataset}</code></p></div>
   </div>
-  {_status(reasons)}
+  {_status(reasons, held)}
   <div class="stats">{summary}</div>
   <div class="content">
     <div class="stack">
@@ -367,9 +394,9 @@ def render_reader(view: dict) -> str:
       {_previous(view)}
     </div>
   </div>
-  <footer>Widok zbiorczy · Bez treści akapitów i danych autora. Filtry zmieniają wyłącznie listę rozdziałów.</footer>
+  {end}<footer>{footer}</footer>
 </main>
-<script>{_SCRIPT}</script>
+<script>{_SCRIPT}{script}</script>
 </body></html>"""
 
 

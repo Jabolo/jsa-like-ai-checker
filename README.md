@@ -4,7 +4,7 @@ Wersja eksperymentalna. Polecenia `check` i `v2` odczytują plik lokalnie i przy
 
 ## Badania nad kalibracją i raport v3
 
-[Przewodnik po kalibracji](docs/calibration.md) opisuje rejestr zgód, przygotowanie korpusu, wersjonowanie pomiarów, podział rodzin, eksperymenty, test odłożony i raporty. Czytnik v3 działa lokalnie i wstrzymuje wybór fragmentów bez wystarczających dowodów. Przegląd indywidualny i badanie trafności to oddzielne raporty.
+[Przewodnik po kalibracji](docs/calibration.md) opisuje rejestr zgód, przygotowanie korpusu, wersjonowanie pomiarów, podział rodzin, eksperymenty, test odłożony i raporty. Czytnik v3 działa lokalnie i wstrzymuje wybór skalibrowany bez wystarczających dowodów. Opcja `--priorities-from` włącza [trzy priorytety lektury](docs/calibration.md#trzy-priorytety-lektury). Raport otwiera rozdział z wynikami, pokazuje zgodność v2 z czterema sygnałami Bielika i pozwala przejść do odpowiednich akapitów. Priorytety nie wyznaczają pochodzenia tekstu.
 
 ```bash
 uv sync --frozen

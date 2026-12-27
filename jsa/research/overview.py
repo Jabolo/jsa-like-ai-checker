@@ -117,6 +117,18 @@ def _reader(view):
         results_note = f"""<p><b>Wyniki badań.</b> {paragraphs}Do serii w v1 mogło wejść {_n(before)} z {_n(total)} słów narracji
            ({_ratio(before, total)}). Obecna analiza objęła {_n(scored)} słów. Metoda v2 wybrała {_n(after)} do lektury
            ({_ratio(after, total)} narracji).</p>"""
+    if view.get("priorities"):
+        s = view["priorities"]["total"]
+        disposition = "Wybór skalibrowany wstrzymany" if view["reasons"] else disposition
+        totals = (
+            f"Wysoki · {_n(s['high'])}, kontekstowy · {_n(s['contextual'])}, "
+            f"dodatkowy · {_n(s['additional'])}. Łącznie {_n(s['queue'])} słów."
+            if s["paired"]
+            else "Brak akapitów do porównania."
+        )
+        results_note += f"""<p><b>Priorytety lektury w całej pracy</b> · {totals}
+            Wskazania v2 poza porównaniem · {_n(s["outside"])} słów.
+            Kolejność lektury jest eksperymentalna. <a href="v3.html#r-compare">Porównaj rozdziały →</a></p>"""
     old_label = (
         f"<span>v2 · do lektury</span><strong>{_n(old)}</strong><small>{_ratio(old, view['words'])} narracji · próg roboczy</small>"
         if old is not None

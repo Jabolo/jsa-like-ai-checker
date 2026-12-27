@@ -14,12 +14,11 @@ def _private_run(doc, previous, legacy, docx=None):
     """Reuse exact existing evidence without writing a new checkpoint or starting Colab."""
     inputs = batch._inputs(doc)
     job = batch._Job(*inputs, doc["word_count"], previous)
-    job.reuse(previous, doc["sha256"])
+    old = job.reuse(previous, doc["sha256"])
     for row, pair in zip(job.rows, job.scores, strict=True):
         if pair:
             row.update(pair)
-    old = json.loads(previous.read_bytes())
-    summary = None
+    summary = replay = None
     # Rebuild v2 priority from verified numeric evidence. Never trust a saved count.
     if not old["meta"].get("reference_ids") and old["meta"]["min_words"] == 45:
         from copy import deepcopy
@@ -56,7 +55,7 @@ def _private_run(doc, previous, legacy, docx=None):
             summary["layout"] = diagnostics.layout_probe(docx, replay)
     elif legacy:
         raise ValueError("Porównanie v1 wymaga domyślnego pomiaru v2 bez dodatkowych odniesień.")
-    return summary, job.runtime
+    return summary, job, replay
 
 
 def _related(db, rows, doc, author, family, manifest):
@@ -199,7 +198,11 @@ def view(
     preflight=False,
     defer_profile=False,
     expected=None,
+    priorities_from=None,
+    _excerpts=None,
 ):
+    if priorities_from is not None and (backend != "bielik" or not previous):
+        raise ValueError("Priorytety wymagają --backend bielik i pomiaru --reuse-v2.")
     if legacy and (not previous or legacy.is_symlink() or not legacy.is_file()):
         raise ValueError("Wymagany poprawny pomiar v1 oraz odpowiadający mu pomiar v2.")
     if source.is_symlink() or source.stat().st_size > reg.MAX_FILE:
@@ -225,13 +228,28 @@ def view(
         if not doc["word_count"] or set(doc["quality_flags"]) & reg.CRITICAL:
             raise ValueError("Brak wiarygodnego odczytu narracji.")
         reg.check_revoked(db, sha, doc["normalized_sha256"])
+        if priorities_from is not None:
+            from . import priorities
+
+            reviewed = priorities.reviewed_sources(db, sha, doc)
         doc["sha256"] = sha
         doc["discipline"] = discipline or doc["discipline_guess"]
         docx = raw if source.suffix.lower() == ".docx" and not preflight else None
-        summary, runtime = _private_run(doc, previous, legacy, docx) if previous else (None, None)
+        summary, job, replay = (
+            _private_run(doc, previous, legacy, docx) if previous else (None, None, None)
+        )
+        runtime = job.runtime if job else None
+        plan = None
+        if priorities_from is not None:
+            if not replay:
+                raise ValueError("Priorytety wymagają domyślnego v2 bez dodatkowych odniesień.")
+            for key in reviewed:
+                job.compare_cached(root / "checkpoints", key, sha)
+            rule = priorities.load(root, db, priorities_from, runtime)
+            plan = priorities.build(replay, rule, excerpts=_excerpts)
         # Layout probes run once when rendering. They never affect the selected rule.
         counts = {k: v for k, v in (summary or {}).items() if k != "layout"}
-        state = reg.digest([manifest["fingerprint"], sha, counts, runtime, doc["paragraphs"]])
+        state = reg.digest([manifest["fingerprint"], sha, counts, runtime, doc["paragraphs"], plan])
         if preflight:
             return state
         if expected and expected != state:
@@ -290,7 +308,7 @@ def view(
             target_supported=False,
             fpr_upper95=None,
         )
-        return dict(
+        view_data = dict(
             dataset="Próba " + manifest["fingerprint"][:10],
             backend=backend,
             words=doc["word_count"],
@@ -319,15 +337,21 @@ def view(
             ),
             metrics=_descriptions(doc, doc["units"], neural),
         )
+        if plan:
+            view_data["priorities"] = plan
+        return view_data
 
 
-def run(root, name, backend, source, output, **kwargs):
+def run(root, name, backend, source, output, *, include_text=False, **kwargs):
+    if include_text and not kwargs.get("priorities_from"):
+        raise ValueError("--include-text wymaga --priorities-from.")
     snapshot = reg.report_snapshot(root)
-    data = view(root, name, backend, source, **kwargs)
-    html = reader_ui.render_reader(data)
+    excerpts = {} if include_text else None
+    data = view(root, name, backend, source, _excerpts=excerpts, **kwargs)
+    html = reader_ui.render_reader(data, excerpts=excerpts)
     with reg.publish_report(root, snapshot):
         path = reg.publish(output, html)
-    return dict(
+    result = dict(
         report=path,
         abstained=bool(data["reasons"]),
         **{
@@ -346,3 +370,7 @@ def run(root, name, backend, source, output, **kwargs):
             )
         },
     )
+    if "priorities" in data:
+        result["priorities"] = {k: v for k, v in data["priorities"].items() if k != "rows"}
+        result["includes_text"] = include_text
+    return result

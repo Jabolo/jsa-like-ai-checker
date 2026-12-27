@@ -141,16 +141,33 @@ def register(commands):
             p.add_argument("--case", type=Path, help="opcjonalna praca do oddzielnego raportu v3")
             p.add_argument("--case-dataset")
             p.add_argument("--case-previous", type=Path)
+            p.add_argument(
+                "--case-priorities-from",
+                metavar="PILOT",
+                help="oceniona próba czterech sygnałów do raportu v3",
+            )
             p.add_argument("--case-v1", type=Path)
             p.add_argument("--case-discipline")
             p.add_argument("--case-author-id")
             p.add_argument("--case-family-id")
-    p = commands.add_parser("v3", help="Lokalny raport indywidualny z kontrolą zakresu walidacji")
+    p = commands.add_parser(
+        "v3", allow_abbrev=False, help="Lokalny raport indywidualny z kontrolą zakresu walidacji"
+    )
     p.set_defaults(handler=read_action)
     _dataset(p)
     p.add_argument("file", type=Path)
     p.add_argument("--reuse-v2", type=Path)
     p.add_argument("--baseline-v1", type=Path)
+    p.add_argument(
+        "--priorities-from",
+        metavar="PILOT",
+        help="porównaj v2 z czterema sygnałami z ocenionej próby Śmigiel",
+    )
+    p.add_argument(
+        "--include-text",
+        action="store_true",
+        help="umieść wybrane akapity w prywatnym HTML z priorytetami",
+    )
     p.add_argument("--discipline")
     p.add_argument("--author-id")
     p.add_argument("--family-id")
@@ -265,6 +282,7 @@ def calibrate_action(args, root):
                 args.case,
                 args.case_dataset,
                 args.case_previous,
+                args.case_priorities_from,
                 args.case_discipline,
                 args.case_v1,
                 args.case_author_id,
@@ -278,6 +296,7 @@ def calibrate_action(args, root):
                 backend="bielik" if args.case_previous else "local",
                 source=args.case,
                 previous=args.case_previous,
+                priorities_from=args.case_priorities_from,
                 discipline=args.case_discipline,
                 legacy=args.case_v1,
                 author=args.case_author_id,
@@ -327,4 +346,6 @@ def read_action(args, root):
         author=args.author_id,
         family=args.family_id,
         legacy=args.baseline_v1,
+        priorities_from=args.priorities_from,
+        include_text=args.include_text,
     )

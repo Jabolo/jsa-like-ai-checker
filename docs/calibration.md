@@ -138,6 +138,34 @@ Dla formatu DOCX czytnik sprawdza dodatkowo wariant utworzony wyłącznie w pami
 
 Wymagania czytnika obejmują polski materiał w każdej części, kompletną informację o uczelniach i generatorach, niezależne prace kontrolne, górną jednostronną granicę 95% dla błędów w rodzinach do 1%, co najmniej 80% czułości na pełnych generacjach, pokrycie co najmniej 99%, kompletne etykiety, próbę nowej uczelni i rodziny modelu oraz stałość wektorów po wstawieniu pomijanych elementów układu. Ten ostatni sprawdzian ma stałe wejścia modelu. Nie bada wszystkich możliwych konwersji PDF i DOCX. Minimalna liczba niezależnych kontroli w odłożonym teście przy zerze błędów wynosi 299. Dokumenty rozwojowe nie liczą się do tego minimum. Spełnienie warunków nie daje podstaw do stwierdzenia pochodzenia tekstu.
 
+### Trzy priorytety lektury
+
+Aby otworzyć eksperymentalną listę lektury, wskaż ocenioną wcześniej [maskowaną próbę Śmigiel](benchmark.md) z porównaniem czterech sygnałów. Przykład używa próby prac `dev-01` do sprawdzenia warunków walidacji i osobnej próby abstraktów `public-masked` do określenia kolejności lektury.
+
+```bash
+jsa v3 "$PRIVATE/input.docx" --dataset dev-01 --backend bielik \
+  --reuse-v2 "$PRIVATE/full.json" --discipline engineering \
+  --priorities-from public-masked --output "$PRIVATE/priorities.html" --json
+```
+
+Wymagany jest domyślny pomiar v2 z kontekstem sekcji, progiem 45 słów i bez zewnętrznych odniesień. Czytnik odtwarza wskazania z pomiarów, sprawdza istniejący punkt zapisu dla zarejestrowanego pliku i potwierdza zgodność środowiska z pilotażem. Dla materiału znanego rejestrowi po sumie pliku lub narracji wymagane jest zatwierdzenie dokładnie tego pliku i jego odczytu (`prepared_sha`). Identyczne bajty mogą dawać różne odczyty zależnie od formatu. Czytnik weryfikuje zapis eksperymentu, model i próg przed użyciem. Nie dopasowuje niczego na otwieranej pracy. Brak lub niespójność wskazanej próby przerywa polecenie. Pominięcie `--priorities-from` zachowuje dotychczasowy raport. Przy powtarzaniu `calibrate run` z `--case` oraz `--case-previous` można dodać `--case-priorities-from public-masked`. Próba musi być oceniona już podczas kontroli planu.
+
+| Priorytet | Które słowa trafiają na listę | Zastosowanie |
+|---|---|---|
+| Wysoki | Wspólna część wskazań v2 i czterech sygnałów | Od tego miejsca zacznij lekturę. |
+| Kontekstowy | Słowa wskazane tylko przez v2 | Sprawdź ciąg akapitów, także na granicach okien. |
+| Dodatkowy | Pozostałe słowa akapitu wskazanego przez cztery sygnały | Oceń osobno wpływ terminologii, liczb i układu opisu. |
+
+Porównanie obejmuje akapity rozpoznane jako polskie, od 45 do 500 słów włącznie, z pomiarem Bielika i wyznaczonym priorytetem akapitowym v2. Język jest szacowany heurystycznie. v2 wybiera słowa z akapitów i okien przy wartości co najmniej 1,5. Druga reguła wybiera cały akapit po ścisłym przekroczeniu progu. Wykorzystuje średnią stratę, odsetek Top-10, krzywiznę na 100 tokenów i zmienność wygładzonej straty. Dodatkowa część akapitu wynika z różnicy zakresów. Model nie wskazuje samodzielnie granic wewnątrz akapitu.
+
+Słowa liczymy raz. Jeśli v2 wybiera 60 ze 100 słów, a druga reguła cały akapit, 60 słów ma priorytet wysoki i 40 dodatkowy. Akapit figuruje w obu filtrach i tylko raz na wspólnej liście. Osobny filtr zachowuje słowa wskazane przez v2 poza zakresem porównania. Nie wliczamy ich do żadnego z trzech priorytetów. Karty podają udział w całej narracji bieżącego zakresu. Panel metody pokazuje też udział w słowach porównanych. Kreska oznacza brak porównania, zero oznacza brak wskazań po wykonaniu porównania.
+
+Raport otwiera pierwszą część rozpoznaną jako wyniki, a w razie jej braku całą pracę. Można wskazać część, priorytet lub fragment mapy, uporządkować akapity według miejsca w pracy i rozwinąć sąsiadujące fragmenty v2 oraz wkład sygnałów. Filtr „Z pomiarami” korzysta z klasyfikacji v2 dla akapitów z co najmniej dwiema rozpoznanymi wartościami pomiarowymi. Filtry listy nie zmieniają sum na kartach. Oznaczenia lektury znikają po odświeżeniu.
+
+Obie reguły korzystają z tych samych pomiarów. Pilotaż obejmował maskowane fragmenty abstraktów mierzone oddzielnie. Tutaj stosujemy jego zamrożoną regułę do oryginalnego tekstu w kontekście sekcji. Liczba akapitów przechodzących filtr pilotażu opisuje różnicę warunków. Nie ogranicza listy ani nie potwierdza trafności. Bramka walidacji prac pozostaje niezależna. `selected` może pozostać puste, gdy w `priorities` są już słowa do lektury. Żaden odsetek nie mierzy udziału AI.
+
+**Prywatność.** Domyślnie HTML zawiera identyfikatory porządkowe akapitów, zakresy słów i pomiary bez treści pracy. Opcja `--include-text` w bezpośrednim poleceniu `v3` z priorytetami dodaje do HTML pełne akapity z co najmniej jednym wskazaniem, także v2 poza porównaniem. Mogą zawierać dane osobowe. Zapisz plik w prywatnym katalogu, poza synchronizacją, i nie udostępniaj go. Eksport jest lokalny z uprawnieniami `0600`. Treść akapitów nie trafia do wyniku JSON ani pakietu `calibrate run`. Przy ponownym uruchomieniu wskaż nową nazwę pliku.
+
 ## Prywatność, wycofanie i wznowienie
 
 - Domyślne miejsce to `$JSA_HOME/research`. Prywatne pliki mogą zawierać treść, metadane, historię wersji i dane osobowe. Baza SQLite zawiera pełny odczyt po kompresji oraz lokalną ścieżkę źródła. Nie zapewnia szyfrowania. Nie synchronizuj jej z publicznym repozytorium. Materiał wejściowy pozostaje w miejscu wskazanym przez właściciela.
