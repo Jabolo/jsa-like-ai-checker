@@ -99,6 +99,8 @@ def main(argv=None):
     d.add_argument("before")
     d.add_argument("after")
     d.add_argument("--html", type=Path, help="zapisz samodzielne porównanie HTML")
+    from .research.cli import register
+    register(commands)
     for sub in commands.choices.values():
         sub.add_argument("--json", action="store_true", help="jeden dokument JSON na stdout")
     args = parser.parse_args(argv)
@@ -106,7 +108,9 @@ def main(argv=None):
     try:
         root = Path(os.environ.get("JSA_HOME", "~/.local/share/jsa")).expanduser().resolve()
         with contextlib.redirect_stdout(sys.stderr):
-            if args.command in ("check","v2"):
+            if hasattr(args, "handler"):
+                result = args.handler(args, root / "research")
+            elif args.command in ("check","v2"):
                 if not args.preview:
                     root.mkdir(parents=True, exist_ok=True, mode=0o700)
                 if args.command == "v2":

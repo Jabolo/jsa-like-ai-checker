@@ -3,3 +3,15 @@ __pycache__/
 .venv/
 .jsa/
 colab-results/
+
+# Only code and protocols belong here. Keep research files in JSA_HOME.
+/research/
+/.jsa-research/
+/approved-theses/
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+*.parquet
+*.safetensors
+*.json.gz

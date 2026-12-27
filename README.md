@@ -1,6 +1,19 @@
 # Analiza tekstu z Colab T4
 
-Wersja eksperymentalna. CLI wykonuje ekstrakcję lokalnie i przesyła tekst analizowanych sekcji do sesji Colab T4. Celem jest poglądowy przegląd fragmentów pod kątem użycia AI. Narzędzie mierzy przewidywalność tekstu, nie wykrywa ani nie wyklucza użycia AI; jego skuteczność i częstość błędów nie są znane.
+Wersja eksperymentalna. Polecenia `check` i `v2` odczytują plik lokalnie i przy braku wcześniejszych pomiarów przesyłają tekst analizowanych sekcji do sesji Colab T4. Raport `v3` i przebieg `calibrate run` działają lokalnie. Narzędzie mierzy przewidywalność tekstu. Nie wykrywa ani nie wyklucza użycia AI. Trafność na niezależnych pracach dyplomowych pozostaje nieznana.
+
+## Badania nad kalibracją i raport v3
+
+[Przewodnik po kalibracji](docs/calibration.md) opisuje rejestr zgód, przygotowanie korpusu, wersjonowanie pomiarów, podział rodzin, eksperymenty, test odłożony i raporty. Czytnik v3 działa lokalnie i wstrzymuje wybór fragmentów bez wystarczających dowodów. Przegląd indywidualny i badanie trafności to oddzielne raporty.
+
+```bash
+uv sync --frozen
+uv run --frozen jsa corpus audit --json
+uv run --frozen jsa corpus discover --year-to 2021 --language pl
+uv run --frozen jsa calibrate report
+```
+
+Ten podgląd działa bez Colaba. [Publiczna próba Śmigiel](docs/benchmark.md) służy wyłącznie do porównań na abstraktach. [Interwencje](docs/variants.md), [metody statystyczne](docs/statistics.md) i [drugi model](docs/second-model.md) mają osobne protokoły. Prezentowane progi są celami eksperymentu. Narzędzie nie rozstrzyga o autorstwie.
 
 ## Checker v2 · eksperymentalna analiza narracji
 

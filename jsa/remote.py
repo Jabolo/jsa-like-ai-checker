@@ -1,4 +1,5 @@
 """One private job archive per fresh Colab T4. Never forward a local credential."""
+from contextlib import nullcontext
 import gzip
 import hashlib
 import json
@@ -86,7 +87,7 @@ def _cli(name, action, *args, timeout=330):
     return proc.stdout
 
 
-def _run(folder, data):
+def _run(folder, data, upload_guard=nullcontext):
     auth = subprocess.run(["colab", "sessions"], capture_output=True, text=True,
                           stdin=subprocess.DEVNULL, timeout=60)
     if auth.returncode or "Enter the authorization code" in (auth.stderr + auth.stdout):
@@ -111,7 +112,10 @@ def _run(folder, data):
         signal.signal(signal.SIGTERM, interrupted)
     try:
         _cli(name, 'new', '--gpu', 'T4')
-        _cli(name, 'upload', str(archive), '/content/jsa.zip')
+        # Provisioning can take minutes. Serialize the actual upload with any
+        # withdrawal, without blocking revocation during startup or scoring.
+        with upload_guard():
+            _cli(name, 'upload', str(archive), '/content/jsa.zip')
         output = _cli(name, 'exec', '-f', str(driver), '--timeout', '900', timeout=1800)
         digest = re.search(r'JSA_SHA=([0-9a-f]{64})', output)
         if not digest:
@@ -137,7 +141,7 @@ def _run(folder, data):
     return json.loads(gzip.decompress(result.read_bytes()))
 
 
-def score(sections, paragraphs, context, precision):
+def score(sections, paragraphs, context, precision, *, upload_guard=None):
     """Populate neural and tokens in place, keeping short section context."""
     if context not in ('sekcja', 'akapit') or precision not in ('NF4', 'FP16'):
         raise ValueError('Nieobsługiwany kontekst lub precyzja.')
@@ -153,7 +157,11 @@ def score(sections, paragraphs, context, precision):
     rows = [dict(section_id=ids[p['section_id']], text=p['text'], short_paragraph=p['short_paragraph'],
                  excluded=False, evidence=p.get('evidence', False)) for p in targets]
     with tempfile.TemporaryDirectory(prefix='jsa-') as tmp:
-        result = _run(Path(tmp), dict(rows=rows, context=context, precision=precision))
+        job = dict(rows=rows, context=context, precision=precision)
+        if upload_guard is None:
+            result = _run(Path(tmp), job)
+        else:
+            result = _run(Path(tmp), job, upload_guard)
     meta = result['meta']
     if (meta['model_id'] != model.MODEL_ID or meta['model_revision'] != model.MODEL_REVISION
             or meta['precision'] != precision or not meta['model_ran'] or 'T4' not in meta['gpu'].split()):

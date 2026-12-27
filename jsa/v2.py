@@ -11,6 +11,18 @@ from . import cache, dashboard_v2, engine, extract_v2, history, model, passages
 RELEASE = "checker-v2.0-experimental"
 
 
+def series_candidates(rows):
+    # Structural upper bound, before the v1 low-PPL test.
+    eligible = set()
+    for sid, run in groupby(
+        rows, lambda p: p["section_id"] if p["neural"] and not p["is_caption"] else None
+    ):
+        chunk = list(run)
+        if sid and len(chunk) >= 3:
+            eligible.update(p["id"] for p in chunk)
+    return eligible
+
+
 def legacy(data, sha, narrative=None, sections=None):
     meta = data["meta"]
     if (
@@ -37,14 +49,7 @@ def legacy(data, sha, narrative=None, sections=None):
                 red.update(p["id"] for p in chunk)
             start += len(chunk)
         extras &= red
-    # Structural upper bound, before the v1 low-PPL test.
-    eligible = set()
-    for sid, run in groupby(
-        rows, lambda p: p["section_id"] if p["neural"] and not p["is_caption"] else None
-    ):
-        chunk = list(run)
-        if sid and len(chunk) >= 3:
-            eligible.update(p["id"] for p in chunk)
+    eligible = series_candidates(rows)
 
     def totals(block):
         series = sum(p["word_count"] for p in block if p["review_series"])

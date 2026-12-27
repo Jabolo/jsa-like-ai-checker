@@ -13,6 +13,16 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def driver_digest():
+    """Only these two audited transports run the identical numerical protocol."""
+    actual = digest(Path(remote.__file__).read_bytes())
+    # The second version gates the host-side upload after provisioning. Its
+    # T4 job, scoring inputs and decoder are unchanged. Any other edit misses.
+    original = "68d8dafdb5210824dd5b013bd5e1fbf2b903d9f3c0f8d73e0d867f8abbe72248"
+    guarded = "e9cf0d099023c4aee2a942c26e3c4660fc2c4f77486bdd29c04e368eebf41de0"
+    return original if actual == guarded else actual
+
+
 def groups(sections, rows, context):
     by_section = defaultdict(list)
     for row in rows:
@@ -31,7 +41,7 @@ def groups(sections, rows, context):
 
 def measure(root, sections, rows, context, precision, min_words, refresh=False):
     key_base = [context, precision, min_words, model.MODEL_REVISION,
-                digest(Path(model.__file__).read_bytes()), digest(Path(remote.__file__).read_bytes())]
+                digest(Path(model.__file__).read_bytes()), driver_digest()]
     missing, cached = [], []
     with closing(sqlite3.connect(root / "cache.sqlite", timeout=10)) as db:
         db.execute("CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, payload TEXT)")
