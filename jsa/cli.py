@@ -24,6 +24,10 @@ def export_report(source, output):
         export = json.load(file)
     if not isinstance(export, dict) or not isinstance(export.get("meta"), dict) or export["meta"].get("report_mode") != "full":
         raise ValueError("Wymagany pełny eksport JSON (report_mode: full).")
+    if export['meta'].get('schema_version') == 4:
+        from . import dashboard_v2
+        _publish_html(output, dashboard_v2.render_report(export))
+        return dict(export['summary'], report=str(output))
     export = with_review(export)
     summary = review_summary(export)
     html = report.render_report(export)
@@ -80,6 +84,13 @@ def main(argv=None):
     c.add_argument("--context", choices=["sekcja","akapit"], default="sekcja")
     c.add_argument("--min-words", type=int, default=45)
     c.add_argument("--threshold", default="", help="własny próg przeglądu PPL; nie oznacza wykrycia AI")
+    v = commands.add_parser("v2", help="Analiza prozy i nakładających się okien")
+    v.add_argument("file", type=Path)
+    v.add_argument("--preview", action="store_true", help="tylko lokalna ekstrakcja")
+    v.add_argument("--refresh", action="store_true", help="przelicz bez cache")
+    v.add_argument("--min-words", type=int, default=45, help="minimum dla pojedynczego wskazania")
+    v.add_argument("--baseline", help="identyfikator pomiaru v1 tego samego pliku")
+    v.add_argument("--reference", action="append", default=[], help="ID pomiaru referencyjnego v2, opcję można powtarzać")
     r = commands.add_parser("report", help="utwórz raport z lokalnego pełnego eksportu JSON")
     r.add_argument("file", type=Path)
     r.add_argument("--output", type=Path, required=True)
@@ -88,6 +99,8 @@ def main(argv=None):
     d.add_argument("before")
     d.add_argument("after")
     d.add_argument("--html", type=Path, help="zapisz samodzielne porównanie HTML")
+    from .research.cli import register
+    register(commands)
     for sub in commands.choices.values():
         sub.add_argument("--json", action="store_true", help="jeden dokument JSON na stdout")
     args = parser.parse_args(argv)
@@ -95,10 +108,16 @@ def main(argv=None):
     try:
         root = Path(os.environ.get("JSA_HOME", "~/.local/share/jsa")).expanduser().resolve()
         with contextlib.redirect_stdout(sys.stderr):
-            if args.command == "check":
+            if hasattr(args, "handler"):
+                result = args.handler(args, root / "research")
+            elif args.command in ("check","v2"):
                 if not args.preview:
                     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-                result = check(args, root)
+                if args.command == "v2":
+                    from . import v2
+                    result = v2.check(args, root)
+                else:
+                    result = check(args, root)
             elif args.command == "report":
                 result = export_report(args.file, args.output)
             elif args.command == "diff":

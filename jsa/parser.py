@@ -291,12 +291,48 @@ def _docx_list_kind(paragraph, document):
             return 'ordered'
     return None
 
-def parse_docx_thesis(raw, min_words_for_ppl=45):
+def _strip_hidden_runs(document):
+    """Edit only the in-memory parse tree, before reading headings, text or tables."""
+    from docx.enum.style import WD_STYLE_TYPE
+    defaults = [document.styles.default(kind) for kind in (WD_STYLE_TYPE.PARAGRAPH, WD_STYLE_TYPE.CHARACTER)]
+    default_ids = [[s.style_id] if s is not None else [] for s in defaults]
+    hidden_styles = set()
+    for style in document.styles:
+        current = style
+        seen = set()
+        while current is not None and current.style_id not in seen:
+            seen.add(current.style_id)
+            rpr = current.element.find(qn('w:rPr'))
+            flag = rpr.find(qn('w:vanish')) if rpr is not None else None
+            if flag is not None:
+                if flag.get(qn('w:val')) not in {'0', 'false', 'off'}:
+                    hidden_styles.add(style.style_id)
+                break
+            current = getattr(current, 'base_style', None)
+    removed = 0
+    for run in document.element.xpath('.//w:r'):
+        parent = run.getparent()
+        flag = run.xpath('./w:rPr/w:vanish')
+        if flag:
+            hidden = flag[0].get(qn('w:val')) not in {'0', 'false', 'off'}
+        else:
+            p_style = run.xpath('ancestor::w:p[1]/w:pPr/w:pStyle/@w:val') or default_ids[0]
+            r_style = run.xpath('./w:rPr/w:rStyle/@w:val') or default_ids[1]
+            hidden = bool(hidden_styles.intersection(p_style + r_style))
+        if hidden or run.xpath('ancestor::w:moveFrom | ancestor::w:del'):
+            parent.remove(run)
+            removed += 1
+    return removed
+
+
+def parse_docx_thesis(raw, min_words_for_ppl=45, *, inventory=False):
     """Zwraca sekcje, akapity i informacje o ograniczeniach ekstrakcji."""
     import io
     document = Document(io.BytesIO(raw))
     sections, paragraphs = [], []
     info = {'tables': 0, 'images': 0, 'warnings': []}
+    if inventory and _strip_hidden_runs(document):
+        info['warnings'].append('Pominięto ukryty, usunięty lub przeniesiony tekst Worda.')
     current = {'id': 'sec_0', 'level': 1, 'title': 'Przed pierwszym nagłówkiem',
                'type': 'ogolny', 'bullet_list_items': 0, 'paragraph_count': 0}
     sections.append(current)
@@ -312,11 +348,28 @@ def parse_docx_thesis(raw, min_words_for_ppl=45):
     for block in document.iter_inner_content():
         if isinstance(block, Table):
             info['tables'] += 1
-            add_record('', 'tabela')
+            table_text = ''
+            if inventory:
+                table_text = '\n'.join(''.join(el.xpath('.//w:t/text()'))
+                                       for el in block._tbl.xpath('.//w:p'))
+            add_record(table_text, 'tabela')
             continue
         if not isinstance(block, Paragraph):
             continue
         text = re.sub(r'\s+', ' ', block.text).strip()
+        if inventory:
+            def visible(xpath):
+                return ' '.join(''.join(
+                    el.text if el.tag == qn('w:t') and el.text else ' '
+                    for el in block._p.xpath(
+                        '(' + xpath + ')[not(ancestor::w:drawing or ancestor::w:pict or ancestor::w:del)]')).split())
+            original = visible('.//w:t | .//w:tab | .//w:br')
+            citations = len(block._p.xpath('.//w:sdtPr/w:citation'))
+            text = visible('.//w:t[not(ancestor::w:sdt[w:sdtPr/w:citation])] | .//w:tab | .//w:br')
+            if not text and original:
+                add_record('', 'pole')
+                paragraphs[-1].update(original=original, citations=citations)
+                continue
         has_image = bool(block._p.xpath('.//w:drawing') or block._p.xpath('.//w:pict'))
         if not text:
             if has_image:
@@ -342,6 +395,9 @@ def parse_docx_thesis(raw, min_words_for_ppl=45):
         quote = bool(style_ids & {'quote', 'intensequote', 'blocktext'})
         reason = 'lista' if kind else ('cytat_blokowy' if quote else ('bibliografia' if bibliography_level is not None else None))
         add_record(text, reason)
+        if inventory:
+            paragraphs[-1].update(original=original, citations=citations,
+                                  caption_style=bool(style_ids & {'caption', 'podpis'}))
     if len(sections) > 1 and sections[0]['paragraph_count'] == 0:
         sections = sections[1:]
     # Elementy wykraczające poza obsługiwany tekst mogą wymagać ręcznej kontroli.

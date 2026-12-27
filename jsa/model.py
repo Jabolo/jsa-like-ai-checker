@@ -170,6 +170,9 @@ def score_passage(paragraphs, model, tokenizer, include_text):
         if paragraph["short_paragraph"]:
             continue
         paragraph["neural"] = summarize_token_signals(tokens)
+        if paragraph.get("evidence") and paragraph["neural"] is not None:
+            # Offsets and unrounded losses retain overlapping tokenizer offsets.
+            paragraph["neural"]["evidence"] = [(a, b, values[0]) for a, b, values in tokens]
         if include_text and paragraph["neural"] is not None:
             paragraph["tokens"] = heatmap_pieces(paragraph["text"], tokens)
 

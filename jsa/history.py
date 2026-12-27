@@ -13,7 +13,7 @@ _METRICS = ("ppl", "top10_rate", "fast_detect_z", "fast_detect_z100")
 _CONFIG = (
     "schema_version", "analyst_release", "model_id", "model_revision", "tokenizer",
     "tokenizer_revision", "precision", "max_tokens", "stride", "min_scored_tokens",
-    "context_mode", "min_words", "runtime", "gpu",
+    "context_mode", "min_words", "runtime", "gpu", "reference_ids",
 )
 
 
@@ -29,6 +29,13 @@ def _path(root, run_id):
 def _summary(export, path):
     meta = export["meta"]
     total, scored = meta["total_words"], meta["scored_words"]
+    if meta.get('schema_version') == 4:
+        return {**{k:meta[k] for k in ('run_id','analysis_at','source_file','model_revision',
+                                        'precision','context_mode','analyst_release')},
+                **export['summary'], 'series_count': None,
+                'coverage_pct': 100 * scored / total if total else None,
+                'selected_share_pct': 100 * export['summary']['selected_words'] / scored if scored else None,
+                'report': str(path / 'report.html')}
     reviewed = with_review(export)
     selected = [p for p in reviewed['paragraphs'] if p.get('review_series') is not None]
     words = sum(p.get('word_count', 0) for p in selected)
@@ -126,7 +133,12 @@ def _delta(new, old):
 def diff(root: Path, before: str, after: str) -> dict:
     """Deltas are after minus before. Top-10 and coverage use percentage points."""
     paths = [_path(root, run_id) for run_id in (before, after)]
-    old, new = [with_review(json.loads((p / "full.json").read_text(encoding="utf-8"))) for p in paths]
+    old, new = [json.loads((p / 'full.json').read_text(encoding='utf-8')) for p in paths]
+    is_v2 = [item['meta'].get('schema_version') == 4 for item in (old,new)]
+    if any(is_v2) and not all(is_v2):
+        raise ValueError('Różne reguły wyboru. Użyj v2 --baseline ID_V1 dla tego samego pliku.')
+    if not any(is_v2):
+        old, new = with_review(old), with_review(new)
     a, b = _summary(old, paths[0]), _summary(new, paths[1])
     changes = {key: [old["meta"].get(key), new["meta"].get(key)] for key in _CONFIG
                if old["meta"].get(key) != new["meta"].get(key)}
@@ -151,8 +163,8 @@ def diff(root: Path, before: str, after: str) -> dict:
         else:
             status = "unchanged" if left["text"] == right["text"] else "changed"
         counts[status] += 1
-        old_selected = bool(left and left.get('review_series') is not None)
-        new_selected = bool(right and right.get('review_series') is not None)
+        old_selected = bool(left and (left.get('review_series') is not None or left.get('selected_words')))
+        new_selected = bool(right and (right.get('review_series') is not None or right.get('selected_words')))
         review_change = ('retained' if old_selected and new_selected else
                          'lost' if old_selected else 'gained' if new_selected else 'unselected')
         review_counts[review_change] += 1
@@ -225,7 +237,7 @@ def render_diff(data):
                       f'<div class="run">Identyfikator analizy: {esc(item.get("run_id") or "—")}</div><dl>',
                       f'<dt>Ocenione akapity</dt><dd>{esc(item["scored_paragraphs"])}</dd>',
                       f'<dt>Pokrycie słów po wykluczeniach</dt><dd>{esc(number(item["coverage_pct"], "%"))}</dd>',
-                      f'<dt>Serie</dt><dd>{esc(item["series_count"])}</dd>',
+                      f'<dt>Serie</dt><dd>{esc(item["series_count"] if item["series_count"] is not None else "—")}</dd>',
                       f'<dt>Słowa wskazane do przeglądu</dt><dd>{esc(item["selected_words"])}</dd>',
                       f'<dt>Udział w ocenionych słowach</dt><dd>{esc(number(item["selected_share_pct"], "%"))}</dd>',
                       '</dl></section>'])
