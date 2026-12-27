@@ -199,8 +199,11 @@ def view(
     defer_profile=False,
     expected=None,
     priorities_from=None,
+    technical=False,
     _excerpts=None,
 ):
+    if technical and not priorities_from:
+        raise ValueError("--technical wymaga --priorities-from.")
     if priorities_from is not None and (backend != "bielik" or not previous):
         raise ValueError("Priorytety wymagają --backend bielik i pomiaru --reuse-v2.")
     if legacy and (not previous or legacy.is_symlink() or not legacy.is_file()):
@@ -247,6 +250,10 @@ def view(
                 job.compare_cached(root / "checkpoints", key, sha)
             rule = priorities.load(root, db, priorities_from, runtime)
             plan = priorities.build(replay, rule, excerpts=_excerpts)
+            if technical:
+                from . import results31
+
+                results31.enrich(plan, replay)
         # Layout probes run once when rendering. They never affect the selected rule.
         counts = {k: v for k, v in (summary or {}).items() if k != "layout"}
         state = reg.digest([manifest["fingerprint"], sha, counts, runtime, doc["paragraphs"], plan])

@@ -34,7 +34,7 @@ def _table_row(index, label, s):
     {values}<td><b>{queue}</b></td><td>{_num(s["outside"])}</td></tr>"""
 
 
-def _evidence(row):
+def _evidence(row, v31=False):
     # Keep the text boundary explicit even if analysis rows gain new fields.
     fields = (
         "id",
@@ -53,16 +53,70 @@ def _evidence(row):
         "spans",
         "runs",
     )
+    if v31:
+        fields += ("m", "measurements", "peers")
     record = {k: row[k] for k in fields if k in row}
     for k in ("values", "terms"):
         record[k] = {name: row[k][name] for name in priorities.SIGNALS} if row[k] else None
     return record
 
 
+_TECHNICAL = """
+<section id="r-technical31" class="card r-inset">
+  <div class="between"><h2>Pomiary w tekście</h2>
+    <small id="r-validation31">Oczekuje na niezależną walidację · trafność i odsetek fałszywych alarmów nieustalone</small>
+  </div>
+  <div class="r-scroll" tabindex="0" role="region" aria-label="Analiza według liczby wartości pomiarowych">
+    <table id="r-strata">
+      <thead><tr><th>Wartości w akapicie</th><th>Akapity do lektury</th><th>Porównane słowa</th>
+        <th>Wskazania v2</th><th>Wskazania v3.1</th><th>Szersza grupa v2</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <small>Udziały liczymy wśród porównanych słów danego wiersza, przed filtrowaniem.
+    Szersza grupa oznacza liczbę akapitów, dla których v2 pominął co najmniej typ tekstu przy wyborze odniesienia.
+    Kategorie M0–M2 są orientacyjne i nie zmieniają priorytetów.</small>
+</section>
+"""
+
+_BUDGET = """
+<section id="r-plan" class="card r-inset">
+  <div class="between">
+    <h2>Plan lektury</h2>
+    <div class="r-controls">
+      <label>Limit słów <select id="r-budget">
+        <option value="5">5%</option><option value="10">10%</option>
+        <option value="20">20%</option><option value="100" selected>Bez limitu</option>
+      </select></label>
+      <label><input id="r-core" type="checkbox"> Pomiń akapity wyłącznie dodatkowe</label>
+    </div>
+  </div>
+  <div id="r-cost" role="status"></div>
+  <small>Liczymy całe akapity do pierwszego przekroczenia limitu, przed filtrami listy.
+    v3.1 stosuje priorytety, v2 kolejność w pracy wraz ze wskazaniami poza porównaniem.
+    Limit dotyczy wyłącznie list priorytetów.</small>
+</section>
+"""
+
+_FILTERS = """
+<div class="r-controls">
+  <select id="r-stratum" aria-label="Wartości pomiarowe">
+    <option value="any">Wszystkie grupy</option><option value="M0">M0 · bez wartości</option>
+    <option value="M1">M1 · jedna</option><option value="M2">M2 · co najmniej dwie</option>
+  </select>
+  <select id="r-length" aria-label="Długość akapitu">
+    <option value="any">Każda długość</option><option value="short">Poniżej 90 słów</option>
+    <option value="mid">90–179 słów</option><option value="long">Od 180 słów</option>
+  </select>
+</div>
+"""
+
+
 def render(view, excerpts, blocked):
     from .reader_ui import _CHAPTER, _kind
 
     data = view["priorities"]
+    v31 = data.get("v31") is True
     chapters = view["chapters"]
     labels = ["Cała praca"] + [_CHAPTER[_kind(c)] for c in chapters]
     for i, lang in enumerate(data["abstracts"], 1):
@@ -86,7 +140,8 @@ def render(view, excerpts, blocked):
             summary=[{k: s[k] for k in fields} for s in summary],
             legacy=legacy,
             excerpts=excerpts,
-            rows=[_evidence(r) for r in data["rows"]],
+            rows=[_evidence(r, v31) for r in data["rows"]],
+            **({"v31": True} if v31 else {}),
             **{k: data[k] for k in ("threshold", "intercept", "cutoff", "rule")},
         )
     )
@@ -112,7 +167,9 @@ def render(view, excerpts, blocked):
     <p id="r-history"></p>
     <div class="r-gap" id="r-gap" hidden><span></span><button class="link" id="r-outside">Pokaż akapity →</button></div>
   </div>
+  {_TECHNICAL if v31 else ""}
   <div id="r-warning"><span id="r-caution"></span><a id="r-why" href="#r-validation">{state} ↓</a></div>
+  {_BUDGET if v31 else ""}
   <div id="r-work">
     <section class="card" id="r-list">
       <div class="r-inset">
@@ -128,7 +185,8 @@ def render(view, excerpts, blocked):
             <option value="priority">Priorytet</option><option value="order">Kolejność w pracy</option>
           </select>
         </div>
-        <div class="r-mix" role="group" aria-label="Typ akapitu">
+        {_FILTERS if v31 else ""}
+        <div class="r-mix" {"hidden" if v31 else ""} role="group" aria-label="Typ akapitu">
           <button data-kind="any">Wszystkie</button>
           <button data-kind="measurement">Z pomiarami</button>
           <button data-kind="prose">Pozostałe</button>

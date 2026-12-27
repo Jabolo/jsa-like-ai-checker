@@ -339,13 +339,14 @@ def render_reader(view: dict, *, excerpts=None) -> str:
         )
         workspace += '<div id="r-validation" class="stack">'
         end = "</div>"
+    version = "v3.1" if (view.get("priorities") or {}).get("v31") else "v3"
     return f"""<!doctype html>
 <html lang="pl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>Checker v3 · Przegląd pracy</title>
+<title>Checker {version} · Przegląd pracy</title>
 <style>{_STYLE}{css}</style></head>
 <body>
 <header><div class="wrap between">
@@ -355,7 +356,7 @@ def render_reader(view: dict, *, excerpts=None) -> str:
       <path d="M7 8h14M7 14h8M7 20h11" stroke="white" stroke-width="2.4"/>
       <path d="M17 14h4" stroke="#f3b84e" stroke-width="2.4"/>
     </svg>
-    Checker <small>v3</small>
+    Checker <small>{version}</small>
   </div>
   <span class="pill">{badge}</span>
 </div></header>

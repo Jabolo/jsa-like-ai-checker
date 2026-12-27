@@ -98,3 +98,5 @@ W pełnym raporcie można oznaczać akapity jako przejrzane i dodawać notatki. 
 Przeczytaj wybrane fragmenty w kontekście, sprawdź źródła, dane oraz historię zmian, jeśli jest dostępna. Podpisy i tekst z pomiarami bywają schematyczne. Raport może pomijać elementy dokumentu; sprawdź ostrzeżenia i pokrycie. Wynik może pomagać organizować lekturę, ale sam nie uzasadnia zarzutu ani decyzji wobec autora.
 
 Nie wyznaczamy progu na podstawie pojedynczej pracy ani samych kolorów. Przyszła walidacja wymaga niezależnych prac ludzkich, AI i mieszanych, podziału po autorach i pracach oraz pomiaru fałszywych alarmów i czułości na odłożonym zbiorze. Do tego czasu progi autorstwa i prawdopodobieństwa użycia AI nie są dostępne.
+
+[Checker v3.1 · Wyniki techniczne, budżety lektury i protokół](docs/results31.md) — dodaj `--technical` do lokalnego raportu v3 z priorytetami.

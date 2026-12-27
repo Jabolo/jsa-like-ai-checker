@@ -38,7 +38,16 @@ def arm(text):
     return name, backend
 
 
+def evaluate_results(args, root):
+    from . import results31
+
+    return results31.evaluate_file(args, root)
+
+
 def register(commands):
+    bench = commands.add_parser("results31", help="Porównaj kolejki na opisanych rozdziałach Wyniki")
+    bench.add_argument("file", type=Path)
+    bench.set_defaults(handler=evaluate_results)
     from . import benchmark, discovery, interventions
 
     corpus = commands.add_parser("corpus", help="Rejestr badawczy, zgody i pomiary")
@@ -153,6 +162,7 @@ def register(commands):
     p = commands.add_parser(
         "v3", allow_abbrev=False, help="Lokalny raport indywidualny z kontrolą zakresu walidacji"
     )
+    p.add_argument("--technical", action="store_true", help="v3.1 · profil pomiarów i budżet lektury")
     p.set_defaults(handler=read_action)
     _dataset(p)
     p.add_argument("file", type=Path)
@@ -347,5 +357,6 @@ def read_action(args, root):
         family=args.family_id,
         legacy=args.baseline_v1,
         priorities_from=args.priorities_from,
+        technical=args.technical,
         include_text=args.include_text,
     )

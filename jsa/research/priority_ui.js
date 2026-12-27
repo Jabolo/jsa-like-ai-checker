@@ -41,6 +41,13 @@
     return tag("span", names[key], "r-badge band " + key);
   }
   function filter(key, target) {
+    if (data.v31 && (target || key === "all")) {
+      get("stratum").value = get("length").value = "any";
+      if (target) {
+        get("budget").value = "100";
+        get("core").checked = false;
+      }
+    }
     kind = "any";
     get("filter").value = key;
     refresh(target);
@@ -107,7 +114,7 @@
       "Brak akapitów do porównania. Zachowano informacje o pokryciu i wskazania v2.";
     get("method-counts").textContent = `${chapterName(chapter)} · v2 wskazał ${num(s.v2)} słów, w tym ${num(s.outside)} poza porównaniem.` +
       (n ? ` Cztery sygnały wskazały ${num(s.four)}. Wspólne słowa (${num(s.high)}) liczymy raz. Łącznie to ${pct(s.queue,s.words)} narracji i ${pct(s.queue,s.paired)} porównanych słów.` : "");
-    get("technical").textContent = n ?
+    get("technical").textContent = n && !data.v31 ?
       `Na liście są akapity z co najmniej dwiema wartościami pomiarowymi (${s.measurement_queue} z ${s.measurement_paragraphs}) oraz pozostałe (${s.queue_paragraphs-s.measurement_queue} z ${n-s.measurement_paragraphs}). Mianowniki obejmują tylko porównane akapity.` : "";
     const old = data.legacy[chapter-1];
     const short = scope.filter(p => p.gap === "short").length;
@@ -117,6 +124,61 @@
       `Poza porównaniem · ${paragraphs(skipped)}, w tym ${short} poniżej 45 słów z pomiarem.`;
     get("history").textContent = history + (skipped ? gapNote : "");
     get("rule").textContent = `Reguła czterech sygnałów · ${data.rule.slice(0,12)} · próg > ${dec(data.threshold,6)}. Decyzję obliczono przed zaokrągleniem.`;
+  }
+  const sumWords = rows => rows.reduce((n, p) => n + p.n, 0);
+  function strata() {
+    const body = get("strata").querySelector("tbody");
+    body.replaceChildren();
+    for (const [m,label] of [["M2","2 i więcej"],["M1","Jedna"],["M0","Brak"]]) {
+      const group = scope.filter(p => !p.gap && p.m === m);
+      const n = sumWords(group);
+      const tr = tag("tr");
+      tr.dataset.m = m;
+      const title = tag("th");
+      title.scope = "row";
+      title.append(tag("b", m), " " + label);
+      tr.append(title, tag("td", n ? group.filter(p => p.spans.length).length + " / " + group.length : "—"),
+        tag("td",num(n)));
+      for (const amount of [group.reduce((v,p) => v+p.v2,0), group.reduce((v,p) => v+sizes(p),0)]) {
+        const cell = tag("td");
+        if (n) {
+          cell.append(tag("small", num(amount)), " ", tag("b", pct(amount,n)));
+          const track = tag("div", null, "r-track");
+          const bar = tag("div");
+          bar.style.width = 100*amount/n + "%";
+          track.append(bar);
+          cell.append(track);
+        } else cell.textContent = "—";
+        tr.append(cell);
+      }
+      tr.append(tag("td", n ? group.filter(p => p.peers > 0 && p.peers < 4).length : "—"));
+      body.append(tr);
+    }
+  }
+  function planned() {
+    const total = sumWords(scope);
+    const limit = Math.floor(total * Number(get("budget").value) / 100);
+    const core = get("core").checked;
+    const cost = get("cost");
+    cost.replaceChildren();
+    function take(label, candidates) {
+      let spent = 0;
+      const ids = new Set();
+      for (const p of candidates) {
+        if (spent + p.n > limit) break;
+        spent += p.n;
+        ids.add(p.id);
+      }
+      const line = tag("div");
+      line.append(tag("b",label), tag("strong", num(spent) + " słów"),
+        tag("span",pct(spent,total) + " · " + paragraphs(ids.size)));
+      cost.append(line);
+      return ids;
+    }
+    const selected = scope.filter(p => !p.gap && p.spans.length && (!core || p.v2));
+    const ids = take(core ? "v3.1 · bez rozszerzenia" : "v3.1", selected.sort((a,b) => level(a)-level(b)));
+    take("v2",scope.filter(p => p.v2));
+    return ids;
   }
   function setChapter(i, target, key="queue") {
     chapter = i;
@@ -130,6 +192,10 @@
     for (const row of get("compare").querySelectorAll("[data-chapter]")) {
       row.classList.toggle("active", Number(row.dataset.chapter) === i);
     }
+    if (data.v31) {
+      get("kicker").textContent = "Checker v3.1 · " + get("kicker").textContent;
+      strata();
+    }
     cards(s);
     map(s);
     method(s);
@@ -139,6 +205,14 @@
     const key = get("filter").value;
     queue = scope.filter(p => key === "all" || (key === "gap" ? p.gap :
       key === "queue" ? !p.gap && p.spans.length : has(p, key)));
+    if (data.v31) {
+      const allowed = planned();
+      const m = get("stratum").value, length = get("length").value;
+      const constrained = key === "queue" || bands.includes(key);
+      queue = queue.filter(p => (!constrained || allowed.has(p.id)) &&
+        (m === "any" || m === p.m) &&
+        (length === "any" || length === (p.n < 90 ? "short" : p.n < 180 ? "mid" : "long")));
+    }
     for (const button of types) {
       const match = button.dataset.kind;
       const n = queue.filter(p => match === "any" || p.heavy === (match === "measurement")).length;
@@ -158,7 +232,7 @@
       for (const k of labels.length ? labels : [primary(p)]) caption.append(badge(k));
       const words = bands.includes(key) ? p.spans.reduce((n,[a,b,k]) => n + (key===k ? b-a : 0), 0) : sizes(p);
       const note = p.spans.length ? `${words}/${p.n} słów` : `${p.n} słów`;
-      item.append(tag("b", p.id), caption, tag("small", note));
+      item.append(tag("b", p.id), caption, tag("small", data.v31 ? p.m + " · " + note : note));
       item.onclick = () => select(p.id);
       list.append(item);
     }
@@ -224,7 +298,8 @@
       tags.append(item);
     }
     if (!p.spans.length) tags.append(badge(primary(p)));
-    tags.append(tag("small", `${data.labels[p.chapter]} · ${p.n} słów` + (p.heavy ? " · akapit z pomiarami" : "")));
+    tags.append(tag("small", `${data.labels[p.chapter]} · ${p.n} słów` +
+      (data.v31 ? ` · ${p.m} · wartości pomiarowe: ${p.measurements}` : p.heavy ? " · akapit z pomiarami" : "")));
     container.append(tags);
     const excerpt = data.excerpts?.[p.id];
     if (excerpt) {
@@ -248,6 +323,12 @@
       (p.windows ? ` Okna obejmują ${p.windows} z ${p.n} słów.` : "")));
     four.append(tag("b", "Cztery sygnały · " + (p.gap ? "Brak porównania" : p.flag ? "Powyżej progu" : "Poniżej lub na progu")),
       tag("p", p.gap ? gaps[p.gap] : `Wynik ${dec(p.score)} · próg > ${dec(data.threshold)}.`));
+    if (data.v31) {
+      const peers = ["Brak grupy odniesienia dla akapitu.", "Szersza grupa · wszystkie akapity.",
+        "Szersza grupa · zgodna pozycja w sekcji.", "Szersza grupa · zgodna pozycja i długość.",
+        "Pełna grupa · pozycja, długość i typ tekstu według v2."];
+      v2.append(tag("p", peers[p.peers]));
+    }
     hints.append(v2, four);
     container.append(hints);
     for (const run of p.runs || []) {
@@ -293,6 +374,11 @@
       kind = button.dataset.kind;
       refresh(current);
     };
+  }
+  if (data.v31) {
+    for (const id of ["budget","core","stratum","length"]) {
+      get(id).onchange = () => refresh(current);
+    }
   }
   get("filter").onchange = () => filter(get("filter").value);
   get("order").onchange = () => refresh(current);

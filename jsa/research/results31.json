@@ -1,0 +1,19 @@
+{
+  "baseline": "e6ed864eb8f35e65ff0b4372e38ad86a612db73c",
+  "rule": "fbe1c26f04c56c472c6c815a27014cec86b82d85ae3449f322680c313d7e8bad",
+  "primary_budget": 10,
+  "draws": 10000,
+  "seed": 31,
+  "protocol_doc": "806ffa903ac1d6342e5dae31f93b05f87a7ed5cc51c901a97acb57b286e35824",
+  "files": {
+    "engine.py": "21406fc6aed74a2c3a296f4c3d7acc7d93fec746cd081371008eb792fa9a98da",
+    "model.py": "94df9c7aebb83ebc9ec3e5f1251ec62a124efb63b860089ad33a28a7400b4453",
+    "passages.py": "d8cf202547e31eaace3ab9c1102791e587840ede87a4c986c80566fc37be3b40",
+    "v2.py": "26d4f23510bb02e1a761f5d24105a316116300ccae15ac9ba1e8fbe1e2f05c0f",
+    "research/priorities.py": "cdb6878399358eb6c0a6ac4ca467f2a6335eaae84870c5b55965b6a727cc5df6",
+    "research/statistics.py": "3098450d665a3a6c03beebd2f42602408bc17878b6b933d7cd59bf21447900c2",
+    "research/technical.py": "de2536f3e9c97e3c7c5ca51b59e1b4e2f793d99ea5cd78eeefcc14adf94af0c3",
+    "research/budget.py": "24a20c3c569810bfe109775b83b8cc081de7684683e91e50a38f5ec1d7cde22b",
+    "research/results31.py": "c9c2950e7da1603aa1851b580da08a4a939fcbb452673d1ca02933f92dca59eb"
+  }
+}
